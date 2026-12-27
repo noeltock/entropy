@@ -20,10 +20,18 @@ build: dist/Allocation.o
 	codesign --force --sign - $(B)/Helpers/entropy
 	codesign --force --sign - $(APP)
 	codesign --verify --deep --strict $(APP)
-test: dist/Allocation.o
-	mkdir -p build
-	$(SWIFTC) $(CORE) Sources/Charts.swift Sources/Map.swift Sources/Review.swift Tests/Check.swift -o dist/Check
-	dist/Check
-smoke: build
+test: fixture-tools
+	$(SWIFTC) -D ENTROPY_FIXTURE $(CORE) Sources/Charts.swift Sources/Map.swift Sources/Review.swift Tests/Check.swift -o dist/Fixture/Helpers/Check
+	bash Tests/fixture.sh test
+smoke: build fixture-tools
 	$(B)/Helpers/entropy --help
-	python3 Tests/cli.py $(B)/Helpers/entropy
+	bash Tests/fixture.sh smoke
+
+.PHONY: fixture fixture-tools
+fixture-tools: dist/Allocation.o
+	mkdir -p dist/Fixture/Helpers dist/Fixture/Resources/scripts
+	cp $(SKILL)/scripts/entropy.sh dist/Fixture/Resources/scripts/
+	$(SWIFTC) -D ENTROPY_FIXTURE $(CORE) CLI/Main.swift -o dist/Fixture/Helpers/entropy
+fixture: fixture-tools
+	$(SWIFTC) -D ENTROPY_FIXTURE $(CORE) Tests/Execute.swift -o dist/Fixture/Helpers/TestCleanup
+	bash Tests/fixture.sh move

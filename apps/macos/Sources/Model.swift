@@ -2,7 +2,11 @@ import Foundation
 import SwiftUI
 
 typealias Local<T> = SwiftUI.State<T>
+#if ENTROPY_FIXTURE
+let home = URL(fileURLWithPath:ProcessInfo.processInfo.environment["ENTROPY_FIXTURE_HOME"]!).resolvingSymlinksInPath()
+#else
 let home = FileManager.default.homeDirectoryForCurrentUser
+#endif
 let root = home.appendingPathComponent(".local/state/entropy")
 let contents = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
   .resolvingSymlinksInPath()

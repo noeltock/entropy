@@ -19,9 +19,15 @@ import Foundation
       m.planCommand == Store.helper + " plan --run " + String(m.data.run) + " "
         + m.selected.map(\.ref).joined(separator: " "))
     precondition(!validRef("E1;echo") && !validRef("E-1") && !validRef("E09") && validRef("E9"))
-    let trees = m.data.rows.filter { $0.tree && ($0.size ?? 0) > 0 }
+    let trees = [1.0, 2.0, 4.0, 7.5].enumerated().map { index, size in
+      Row(id: String(index), ref: "E" + String(index + 1), key: "wt:sample-\(index)",
+        title: "Sample", category: "worktrees", owner: "git", size: size,
+        reason: "", detail: "", cost: "", prevent: "", returned: "", paths: ["sample"],
+        held: false, rank: nil, bound: nil)
+    }
     let rect = CGRect(x: 0, y: 0, width: 830, height: 320)
     let tiles = partition(trees, rect)
+    precondition(tiles.count == trees.count)
     let total = trees.reduce(0.0) { $0 + ($1.size ?? 0) }
     for tile in tiles {
       let fraction = tile.rect.width * tile.rect.height / (rect.width * rect.height)
