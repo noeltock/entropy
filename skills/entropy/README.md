@@ -2,11 +2,24 @@
 
 Reclaim the machine.
 
-![entropy scanning a Mac](assets/entropy.png)
-
 Coding agents start things and walk away. Headless browsers that outlive their session, dev servers from last week, a review broker for every repo you've touched, worktrees nobody remembers, and caches that only ever grow. I had to kill about 200 stray Chrome processes by hand before I went looking.
 
 Entropy is a skill for Claude Code and Codex. It checks known locations on your Mac, shows what's taking space, who owns it and what's grown since last time. Recommendations come with a reason and the cost of rebuilding or downloading things again. You pick what goes.
+
+### Example scan
+
+A shortened example using fictional data.
+
+```text
+ENTROPY     demo-mac                                      24 scans
+┌─────┬───┬───────────────────────────────┬────────┬─────┬─────────┐
+│ ID  │   │ WHAT                          │ SIZE   │ AGE │ DO      │
+├─────┼───┼───────────────────────────────┼────────┼─────┼─────────┤
+│ E1  │ ● │ npm package cache             │  4.8G  │  8d │ clean   │
+│ E2  │ ○ │ Playwright browsers           │  2.1G  │ 12d │ review  │
+│ E3  │ ◆ │ scratch renders               │  1.6G  │  4d │ inspect │
+└─────┴───┴───────────────────────────────┴────────┴─────┴─────────┘
+```
 
 ## Install
 
