@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 typealias Object = [String: Any]
@@ -9,19 +10,23 @@ func bytes(_ gb: Double?) -> Any {
 
 @main struct EntropyCLI {
   static let usage = """
-    Entropy · local read-only JSON
+    Entropy · local JSON
+      entropy scan
       entropy status
+      entropy receipts
       entropy list [--protected | --reviewable] [--run RUN]
       entropy show --run RUN E15
       entropy plan --run RUN E15 [E16 ...]
+      entropy check --run RUN E15
+      entropy clean --run RUN E15
     Get RUN and current row IDs from status and list. --json is optional.
-    Plans are requests for human review. No command executes a cleanup.
+    Check is read-only. Clean requires a local Mac confirmation and moves one cache to Trash.
     """
   static func emit(_ value: Object, code: Int32 = 0) -> Never {
     var output = value
     output["schema_version"] = 1
     output["ok"] = code == 0
-    output["executed"] = false
+    if output["executed"] == nil { output["executed"] = false }
     if let json = try? JSONSerialization.data(
       withJSONObject: output, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
     {
@@ -34,10 +39,18 @@ func bytes(_ gb: Double?) -> Any {
   static func fail(_ reason: String, _ message: String, _ code: Int32 = 2) -> Never {
     emit(["error": reason, "message": message], code: code)
   }
+  static func receiptJSON(_ r: Receipt) -> Object {
+    [
+      "id": r.id, "run": r.run, "row": r.ref, "path": r.path, "state": r.state,
+      "time": ISO8601DateFormatter().string(from: r.time), "occupied_bytes": r.kib * 1024,
+      "free_before_bytes": bytes(r.before), "free_after_bytes": bytes(r.after),
+      "trash_path": optional(r.destination),
+    ]
+  }
   static func item(_ row: Row, details: Bool = false) -> Object {
     var data: Object = [
       "id": optional(row.ref == "-" ? nil : row.ref), "name": row.title,
-      "category": row.category, "protected": row.locked,
+      "category": row.category, "protected": row.locked, "cleanup_supported": Cleanup.supports(row),
       "recommended": row.rank != nil && !row.locked,
       "reason": row.why, "recovery_upper_bound_bytes": bytes(row.locked ? nil : row.bound),
     ]
@@ -63,7 +76,9 @@ func bytes(_ gb: Double?) -> Any {
       return
     }
     if let i = args.firstIndex(of: "--json") { args.remove(at: i) }
-    guard let command = args.first, ["status", "list", "show", "plan"].contains(command) else {
+    guard let command = args.first,
+      ["status", "list", "show", "plan", "scan", "check", "clean", "receipts"].contains(command)
+    else {
       fail("usage", "Unknown command. See entropy --help.")
     }
     args.removeFirst()
@@ -75,18 +90,24 @@ func bytes(_ gb: Double?) -> Any {
       run = n
       args.removeSubrange(i...i + 1)
     }
-    if command == "status" && (!args.isEmpty || run != nil) { fail("usage", "Use entropy status.") }
+    if ["status", "scan", "receipts"].contains(command) && (!args.isEmpty || run != nil) {
+      fail("usage", "Use entropy status.")
+    }
     if command == "list" && !(args.isEmpty || args == ["--protected"] || args == ["--reviewable"]) {
       fail("usage", "Use one optional list filter.")
     }
-    if command == "show" || command == "plan" {
-      guard run != nil, !args.isEmpty, command != "show" || args.count == 1,
+    if ["show", "plan", "clean", "check"].contains(command) {
+      guard run != nil, !args.isEmpty, command == "plan" || args.count == 1,
         Set(args).count == args.count, args.allSatisfy({ validRef($0) })
       else {
         fail("usage", "Specify --run RUN and unique E-number IDs. Show accepts one ID.")
       }
     }
     do {
+      if command == "receipts" {
+        emit(["command": command, "receipts": try Receipt.all().map(receiptJSON)])
+      }
+      let report = command == "scan" ? try runScanner() : nil
       let scan = try Snapshot.read()
       if let run, run != scan.run {
         fail("stale_run", "The saved scan changed. Read status and list again.", 4)
@@ -97,7 +118,24 @@ func bytes(_ gb: Double?) -> Any {
           from: Date(timeIntervalSince1970: Double(scan.run))), "source": "saved_scan",
       ]
       switch command {
-      case "status":
+      case "clean", "check":
+        do {
+          let ticket = try Cleanup.prepare(run: scan.run, ref: args[0])
+          out["preview"] = ticket.description
+          out["requires_approval"] = true
+          out["item"] = item(scan.rows.first { $0.ref == args[0] }!, details: true)
+          if command == "clean" {
+            let app = NSApplication.shared
+            app.setActivationPolicy(.accessory)
+            guard ticket.confirm() else { fail("cancelled", "No changes made.", 6) }
+            let receipt = try Cleanup.apply(ticket)
+            out["receipt"] = receiptJSON(receipt)
+            out["executed"] = true
+            out["requires_approval"] = false
+          }
+        } catch { fail("held", error.localizedDescription, 5) }
+      case "status", "scan":
+        if let report { out["report"] = report }
         out["free_now_bytes"] = bytes(currentFree())
         out["free_at_scan_bytes"] = bytes(scan.free)
         out["history_count"] = scan.times.count

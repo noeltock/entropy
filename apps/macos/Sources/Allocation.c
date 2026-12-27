@@ -53,3 +53,33 @@ int64_t private_bytes(const char *root, uint64_t deadline) {
         first.st_mtimespec.tv_sec!=last.st_mtimespec.tv_sec || first.st_mtimespec.tv_nsec!=last.st_mtimespec.tv_nsec) return -1;
     return bytes;
 }
+
+// Walk only the approved cache. Refuse aliases, foreign data, repositories,
+// unsupported files, mounted children and changes since the saved observation.
+int cache_tree_safe(const char *root, int64_t scanned, uint64_t deadline) {
+    struct stat first, last, parent;
+    struct statfs vol;
+    char resolved[PATH_MAX], up[PATH_MAX];
+    if (!realpath(root,resolved) || strcmp(root,resolved) || lstat(root,&first) ||
+        !S_ISDIR(first.st_mode) || statfs(root,&vol) || !(vol.f_flags & MNT_LOCAL) ||
+        snprintf(up,sizeof(up),"%s/..",root)>=sizeof(up) || stat(up,&parent) ||
+        parent.st_dev!=first.st_dev || parent.st_uid!=getuid()) return 0;
+    char *paths[]={resolved,NULL};
+    FTS *walk=fts_open(paths,FTS_NOCHDIR|FTS_PHYSICAL|FTS_XDEV,NULL);
+    if (!walk) return 0;
+    int ok=0;
+    while (clock_gettime_nsec_np(CLOCK_UPTIME_RAW)<deadline) {
+        errno=0;
+        FTSENT *e=fts_read(walk);
+        if (!e) {ok=!errno;break;}
+        if (e->fts_info!=FTS_D && e->fts_info!=FTS_DP && e->fts_info!=FTS_F) break;
+        struct stat *st=e->fts_statp;
+        if (st->st_dev!=first.st_dev || st->st_uid!=getuid() || st->st_ctime>=scanned ||
+            st->st_mtime>=scanned || !strcasecmp(e->fts_name,".git") ||
+            (e->fts_info==FTS_F && st->st_nlink!=1)) break;
+    }
+    if (fts_close(walk) || lstat(root,&last) || first.st_ino!=last.st_ino ||
+        first.st_dev!=last.st_dev || first.st_ctimespec.tv_sec!=last.st_ctimespec.tv_sec ||
+        first.st_ctimespec.tv_nsec!=last.st_ctimespec.tv_nsec) return 0;
+    return ok;
+}

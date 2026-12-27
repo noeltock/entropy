@@ -4,7 +4,8 @@ import SwiftUI
 typealias Local<T> = SwiftUI.State<T>
 let home = FileManager.default.homeDirectoryForCurrentUser
 let root = home.appendingPathComponent(".local/state/entropy")
-let contents = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+let contents = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
+  .resolvingSymlinksInPath()
   .deletingLastPathComponent().deletingLastPathComponent()
 let script = contents.appendingPathComponent("Resources/scripts/entropy.sh")
 let protectedNames: Set<String> = {
@@ -42,9 +43,10 @@ struct Row: Identifiable {
   var tree: Bool { key.hasPrefix("wt:") }
   var protectedPath: Bool {
     guard tree else { return false }
-    return protectedNames.contains(String(key.dropFirst(3)).lowercased()) || paths.contains { path in
-      path.lowercased().split(separator: "/").contains { protectedNames.contains(String($0)) }
-    }
+    return protectedNames.contains(String(key.dropFirst(3)).lowercased())
+      || paths.contains { path in
+        path.lowercased().split(separator: "/").contains { protectedNames.contains(String($0)) }
+      }
   }
   var locked: Bool {
     held || protectedPath || runtime || category == "user data" || category == "agent data"
@@ -100,7 +102,7 @@ struct Snapshot {
       return (key, now - old)
     }.sorted { $0.1 > $1.1 }
   }
-  static func read(at dir: URL = root) throws -> Snapshot {
+  static func read(at dir: URL = root, owningLock: Bool = false) throws -> Snapshot {
     let fm = FileManager.default
     func file(_ name: String) -> URL { dir.appendingPathComponent(name) }
     func table(_ name: String) throws -> [[String]] {
@@ -113,7 +115,8 @@ struct Snapshot {
       }
     }
     try check(
-      !fm.fileExists(atPath: file("lock").path), "Another scan is running. Reload when it finishes."
+      (owningLock || !fm.fileExists(atPath: file("lock").path)),
+      "Another scan is running. Reload when it finishes."
     )
     var s = Snapshot()
     let grid = try table("grid")
@@ -133,8 +136,9 @@ struct Snapshot {
     s.free = stat("disk_free_kb").map { $0 * 1024 / 1e9 }
     s.swap = stat("swap_used_mb").map { $0 * 1_048_576 / 1e9 }
     var hostname = [CChar](repeating: 0, count: 1024)
-    try check(gethostname(&hostname, hostname.count) == 0 &&
-      s.host == String(cString: hostname).components(separatedBy: ".").first,
+    try check(
+      gethostname(&hostname, hostname.count) == 0
+        && s.host == String(cString: hostname).components(separatedBy: ".").first,
       "The scan belongs to another Mac.")
     try check(machine.contains { $0 == ["host", s.host] }, "The scan belongs to another Mac.")
     var dates = Set<Int>()
@@ -205,7 +209,7 @@ struct Snapshot {
     try check(
       Set(refs).count == refs.count, "Duplicate scan IDs. Scan again to refresh the evidence.")
     try check(
-      !fm.fileExists(atPath: file("lock").path) && grid2 == grid
+      (owningLock || !fm.fileExists(atPath: file("lock").path)) && grid2 == grid
         && Set(s.rows.map(\.ref).filter { $0 != "-" }) == Set(names.keys)
         && grid.contains(where: { $0.first == "SUM" }),
       "Scan data changed or is incomplete. Reload to try again.")
@@ -359,24 +363,7 @@ enum Page: String, CaseIterable, Identifiable {
     raw = ""
     Task {
       let result = await Task.detached(priority: .userInitiated) { () -> (Bool, String) in
-        do {
-          let p = Process()
-          let pipe = Pipe()
-          p.executableURL = URL(fileURLWithPath: "/bin/bash")
-          p.arguments = [script.path, "--held"]
-          p.currentDirectoryURL = home
-          p.environment = [
-            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": home.path, "USER": NSUserName(),
-            "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "TMPDIR": NSTemporaryDirectory(),
-            "COLUMNS": "118",
-          ]
-          p.standardOutput = pipe
-          p.standardError = pipe
-          try p.run()
-          let bytes = pipe.fileHandleForReading.readDataToEndOfFile()
-          p.waitUntilExit()
-          return (p.terminationStatus == 0, String(decoding: bytes, as: UTF8.self))
-        } catch { return (false, error.localizedDescription) }
+        do { return (true, try runScanner()) } catch { return (false, error.localizedDescription) }
       }.value
       working = false
       if result.0 {
@@ -393,4 +380,28 @@ enum Page: String, CaseIterable, Identifiable {
 func validRef(_ value: String) -> Bool {
   guard value.first == "E", let n = Int(value.dropFirst()), n > 0 else { return false }
   return value == "E" + String(n)
+}
+
+var scanEnvironment: [String: String] {
+  [
+    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "HOME": home.path, "USER": NSUserName(),
+    "LANG": "en_US.UTF-8", "LC_ALL": "en_US.UTF-8", "TMPDIR": NSTemporaryDirectory(),
+    "ENTROPY_STATE_DIR": root.path, "COLUMNS": "118",
+  ]
+}
+
+func runScanner() throws -> String {
+  let p = Process()
+  let pipe = Pipe()
+  p.executableURL = URL(fileURLWithPath: "/bin/bash")
+  p.arguments = [script.path, "--held"]
+  p.environment = scanEnvironment
+  p.currentDirectoryURL = home
+  p.standardOutput = pipe
+  p.standardError = pipe
+  try p.run()
+  let text = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+  p.waitUntilExit()
+  guard p.terminationStatus == 0 else { throw Hold("Scan did not finish. " + text.prefix(240)) }
+  return text
 }
