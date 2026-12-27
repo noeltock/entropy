@@ -260,6 +260,7 @@ enum Page: String, CaseIterable, Identifiable {
   @Published var problem = ""
   @Published var raw = ""
   @Published var report = false
+  @Published var completedScan: Int?
   @Published var free = currentFree()
   @Published var count = 24
   @Published var focus: String?
@@ -354,6 +355,7 @@ enum Page: String, CaseIterable, Identifiable {
       }
       let fresh = try Snapshot.read()
       if fresh.run != data.run || fresh.rows.map(\.id) != data.rows.map(\.id) {
+        completedScan = nil
         allocation = [:]
         measuredRun = nil
         chosen = []
@@ -374,6 +376,7 @@ enum Page: String, CaseIterable, Identifiable {
   func scan() {
     guard !working && !measuring else { return }
     working = true
+    completedScan = nil
     problem = ""
     chosen = []
     detail = nil
@@ -386,7 +389,10 @@ enum Page: String, CaseIterable, Identifiable {
       if result.0 {
         raw = result.1
         load()
-        if !raw.isEmpty { report = true }
+        if problem.isEmpty && !raw.isEmpty && data.run > 0 {
+          go(.review)
+          completedScan = data.run
+        }
       } else {
         problem = result.1.isEmpty ? "The scan did not finish." : String(result.1.prefix(300))
       }

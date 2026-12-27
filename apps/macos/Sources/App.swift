@@ -120,6 +120,22 @@ struct Shell: View {
           Notice(title: "Scan unavailable", message: m.problem) {
             Button("Reload") { m.load() }.disabled(m.working || m.measuring)
           }.padding(.horizontal, 24).padding(.top, 12)
+        } else if m.completedScan == m.data.run && !m.raw.isEmpty {
+          HStack(spacing: 10) {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(jade)
+            Text("Scan complete").fontWeight(.medium)
+            Text("\(m.data.rows.count) items · \(m.data.picks.count) recommended")
+              .font(.callout.monospaced()).foregroundStyle(.secondary)
+            Spacer()
+            Button("View report") { m.report = true }
+            Button {
+              m.completedScan = nil
+            } label: {
+              Image(systemName: "xmark").frame(width: 22, height: 22)
+            }.buttonStyle(.plain).accessibilityLabel("Dismiss scan summary")
+          }.padding(.vertical, 10).padding(.horizontal, 14)
+            .background(jade.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 24).padding(.top, 12)
         }
         ScrollView {
           Group {
@@ -196,6 +212,7 @@ struct Shell: View {
       }
     }
     .onChange(of: m.page) {
+      if m.page != .review { m.completedScan = nil }
       searching = false
       m.query = ""
     }
@@ -207,7 +224,11 @@ struct Shell: View {
     .sheet(isPresented: $m.confirming) {
       ScanDialog(selectionCount: m.selected.count) { proceed in
         m.confirming = false
-        if proceed { m.scan() }
+        if proceed {
+          searching = false
+          m.query = ""
+          m.scan()
+        }
       }
     }
   }
