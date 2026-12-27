@@ -30,13 +30,6 @@ import SwiftUI
     }
   }
 }
-enum Neon {
-  static let base = Color(0x121218)
-  static let sidebar = Color(0x1C1C22)
-  static let accent = Color(0x8057D6)
-  static let highlight = Color(0xBBA4FF)
-}
-
 // Pixel-aligned optical master at 24 points. The detached counters are solid here.
 struct Brand: View {
   var body: some View {
@@ -124,19 +117,21 @@ struct Shell: View {
           Divider()
         }
         if !m.problem.isEmpty {
-          Label(m.problem, systemImage: "exclamationmark.triangle").frame(
-            maxWidth: .infinity, alignment: .leading
-          ).padding().background(.orange.opacity(0.1))
+          Notice(title: "Scan unavailable", message: m.problem) {
+            Button("Reload") { m.load() }.disabled(m.working || m.measuring)
+          }.padding(.horizontal, 24).padding(.top, 12)
         }
         ScrollView {
           Group {
-            if m.page == .receipts && m.query.isEmpty {
+            if m.working && m.data.run == 0 {
+              ProgressView("Scanning this Mac…").frame(maxWidth: .infinity).padding(.top, 80)
+            } else if m.page == .receipts && m.query.isEmpty {
               Receipts(m: m)
             } else if m.data.run == 0 {
               ContentUnavailableView(
                 "Scan this Mac", systemImage: "internaldrive",
                 description: Text(
-                  "Use the bundled Entropy scanner to measure local storage, or explore past audits in Receipts."
+                  "Check your storage and running processes. Your first scan creates a local history."
                 ))
             } else if !m.query.isEmpty {
               Inventory(m: m)
@@ -152,7 +147,7 @@ struct Shell: View {
             maxWidth: 1220, alignment: .leading
           ).frame(maxWidth: .infinity)
         }.id(m.query.isEmpty ? m.page.rawValue : "search")
-        if m.data.run != 0 && m.page != .receipts {
+        if m.data.run != 0 && (m.page != .receipts || m.working) {
           Divider()
           HStack(spacing: 12) {
             if m.working {
@@ -194,7 +189,11 @@ struct Shell: View {
       minWidth: 990, minHeight: 650
     )
     .onChange(of: phase) {
-      if phase == .active && !m.plan && !m.working && !m.measuring && m.detail == nil { m.load() }
+      if phase == .active && !m.confirming && !m.report && !m.plan && !m.working && !m.measuring
+        && m.detail == nil
+      {
+        m.load()
+      }
     }
     .onChange(of: m.page) {
       searching = false
@@ -203,25 +202,13 @@ struct Shell: View {
     .sheet(item: $m.detail) { r in Evidence(m: m, row: r).preferredColorScheme(.dark) }
     .sheet(isPresented: $m.plan) { Plan(m: m).preferredColorScheme(.dark) }
     .sheet(isPresented: $m.report) {
-      VStack(alignment: .leading, spacing: 14) {
-        Text("Full scan report").font(.title2.bold())
-        ScrollView([.horizontal, .vertical]) {
-          Text(m.raw).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
-            .fixedSize()
-        }
-        HStack {
-          Spacer()
-          Button("Done") { m.report = false }.keyboardShortcut(.cancelAction)
-        }
-      }.padding(24).frame(width: 860, height: 570)
+      ScanReport(text: m.raw, run: m.data.run) { m.report = false }
     }
-    .alert("Scan this Mac?", isPresented: $m.confirming) {
-      Button("Cancel", role: .cancel) {}
-      Button("Scan") { m.scan() }
-    } message: {
-      Text(
-        "Runs the bundled Entropy scanner locally. It updates scan history and clears the current selection. Docker and GitHub CLI checks are excluded. No cleanup runs."
-      )
+    .sheet(isPresented: $m.confirming) {
+      ScanDialog(selectionCount: m.selected.count) { proceed in
+        m.confirming = false
+        if proceed { m.scan() }
+      }
     }
   }
   func nav(_ p: Page) -> some View {

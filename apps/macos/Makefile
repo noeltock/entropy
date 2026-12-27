@@ -3,7 +3,7 @@ SKILL = ../../skills/entropy
 APP = dist/Entropy.app
 B = $(APP)/Contents
 SWIFTC = xcrun swiftc -target $(shell uname -m)-apple-macosx26.0 -parse-as-library -whole-module-optimization -num-threads 4 -import-objc-header Sources/Allocation.h dist/Allocation.o
-CORE = Sources/Model.swift $(wildcard Sources/Cleanup*.swift)
+CORE = Sources/Model.swift Sources/Dialogs.swift $(wildcard Sources/Cleanup*.swift)
 .PHONY: build test smoke
 dist/Allocation.o: Sources/Allocation.c Sources/Allocation.h
 	mkdir -p dist

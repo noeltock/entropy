@@ -1,17 +1,5 @@
 import SwiftUI
 
-extension Color {
-  init(_ hex: Int) {
-    self.init(
-      .sRGB, red: Double(hex >> 16) / 255, green: Double(hex >> 8 & 255) / 255,
-      blue: Double(hex & 255) / 255)
-  }
-}
-let purple = Color(0xAB8BFF)
-let sky = Color(0x63B8FF)
-let jade = Color(0x47E0C3)
-let amber = Color(0xFFD078)
-let orchid = Color(0xE784EB)
 struct Source: Identifiable {
   let id: String, name: String, color: Color
   init(_ key: String, _ name: String, _ color: Color) {
