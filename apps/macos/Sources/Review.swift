@@ -225,7 +225,7 @@ struct Evidence: View {
           }.buttonStyle(.borderedProminent).disabled(m.working || !m.problem.isEmpty)
         }
       }
-    }.padding(25).frame(width: 610, height: 525)
+    }.padding(25).frame(width: 610, height: 525).modifier(DialogChrome(tint: purple))
   }
   func measure(_ label: String, _ val: String) -> some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -249,17 +249,18 @@ struct Plan: View {
   @Local var copied = ""
   @Local var stale = false
   @Local var busy = false
+  @Local var pending: Ticket?
   @Local var failure = ""
   var eligible: Bool { m.selected.count == 1 && Cleanup.supports(m.selected[0]) }
   var body: some View {
     VStack(alignment: .leading, spacing: 15) {
-      Text("Review plan").font(.title.bold())
-      Text("Run \(String(m.data.run))  ·  \(dateText(m.data.run))  ·  \(m.selected.count) selected")
-        .font(.callout.monospaced())
-        .foregroundStyle(.secondary)
+      DialogHeader(
+        symbol: "checklist", title: "Review plan",
+        subtitle:
+          "\(m.selected.count) selected  ·  \(dateText(m.data.run))  ·  Run \(String(m.data.run))")
       Text(
         eligible
-          ? "Entropy checks for changes and active use before asking you to confirm. The cache stays on disk until you remove it from Trash."
+          ? "Check for changes and active use first. You’ll confirm the exact folder before it moves."
           : "Review only. For cleanup, select one supported package cache at a time. You can copy this plan for your agent."
       )
       ScrollView {
@@ -282,15 +283,20 @@ struct Plan: View {
             }
           }
           Divider()
-          Text("Request preview").font(.headline)
-          Text(m.prompt).foregroundStyle(.secondary).textSelection(.enabled)
+          DisclosureGroup("Agent request") {
+            Text(m.prompt).foregroundStyle(.secondary).textSelection(.enabled).padding(.top, 6)
+          }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
       }
-      if !failure.isEmpty {
-        Text(failure).foregroundStyle(.orange).textSelection(.enabled)
-      }
       if stale {
-        Text("The saved scan changed. Close this plan and reload.").foregroundStyle(.orange)
+        Notice(title: "The scan changed", message: "Reload to review the current items.") {
+          Button("Reload") {
+            m.plan = false
+            m.load()
+          }
+        }
+      } else if !failure.isEmpty {
+        Notice(title: "Cleanup needs attention", message: failure) { EmptyView() }
       }
       HStack {
         Button("Close") { m.plan = false }.keyboardShortcut(.cancelAction)
@@ -306,7 +312,14 @@ struct Plan: View {
             .buttonStyle(.borderedProminent).disabled(stale)
         }
       }.disabled(busy)
-    }.padding(25).frame(width: 690, height: 560).interactiveDismissDisabled(busy)
+    }.padding(24).frame(width: 690, height: 470).modifier(DialogChrome(tint: purple))
+      .interactiveDismissDisabled(busy)
+      .sheet(item: $pending) { ticket in
+        TrashDialog(ticket: ticket) { approved in
+          pending = nil
+          if approved { apply(ticket) }
+        }
+      }
   }
   func move() {
     guard eligible, !busy else { return }
@@ -328,7 +341,23 @@ struct Plan: View {
           stale = true
           return
         }
-        guard ticket.confirm() else { return }
+        pending = ticket
+      } catch {
+        failure = error.localizedDescription
+      }
+    }
+  }
+  func apply(_ ticket: Ticket) {
+    guard m.plan, !busy, eligible, m.data.run == ticket.run,
+      m.selected.first?.ref == ticket.ref
+    else {
+      stale = true
+      return
+    }
+    busy = true
+    Task {
+      defer { busy = false }
+      do {
         _ = try await Task.detached { try Cleanup.apply(ticket) }.value
         m.chosen = []
         m.plan = false

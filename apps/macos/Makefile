@@ -41,3 +41,8 @@ install: build
 	bash install.sh install
 install-check:
 	bash install.sh check
+
+.PHONY: test-dialogs
+test-dialogs: dist/Allocation.o
+	$(SWIFTC) $(CORE) Tests/Approval.swift -o dist/ApprovalCheck
+	dist/ApprovalCheck

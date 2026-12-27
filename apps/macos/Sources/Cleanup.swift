@@ -19,16 +19,6 @@ struct Ticket: Equatable {
     You can restore the folder from Trash. Moving it there does not free disk space until it is permanently removed.
     """
   }
-  @MainActor func confirm() -> Bool {
-    let alert = NSAlert()
-    alert.messageText = "Move this cache to Trash?"
-    alert.informativeText = description
-    alert.alertStyle = .warning
-    alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
-    alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
-    NSApplication.shared.activate(ignoringOtherApps: true)
-    return alert.runModal() == .alertSecondButtonReturn
-  }
 }
 
 struct Receipt: Codable, Identifiable {
@@ -150,7 +140,9 @@ enum Cleanup {
     guard lstat(path, &st) == 0, URL(fileURLWithPath: path).resolvingSymlinksInPath().path == path
     else { throw Hold("The cache moved, is missing or is a link.") }
     let du = try probe("/usr/bin/du", ["-sk", path])
-    guard String(decoding: du, as: UTF8.self).split(separator: "\t").first.map(String.init) == String(item.size_kb)
+    guard
+      String(decoding: du, as: UTF8.self).split(separator: "\t").first.map(String.init)
+        == String(item.size_kb)
     else { throw Hold("Size changed. Scan again.") }
     try liveUse(path, row.key)
     let deadline = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + 12_000_000_000
