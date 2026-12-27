@@ -35,3 +35,9 @@ fixture-tools: dist/Allocation.o
 fixture: fixture-tools
 	$(SWIFTC) -D ENTROPY_FIXTURE $(CORE) Tests/Execute.swift -o dist/Fixture/Helpers/TestCleanup
 	bash Tests/fixture.sh move
+
+.PHONY: install install-check
+install: build
+	bash install.sh install
+install-check:
+	bash install.sh check
