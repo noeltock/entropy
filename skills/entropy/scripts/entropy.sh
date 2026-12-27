@@ -4,6 +4,7 @@
 #
 #   entropy.sh [--json] [--deep] [--held] [--all] [--host <ssh-host>]
 #
+#   entropy.sh --show <run-id> <ID> [--json]   inspect one saved row, without a new scan
 # Detection is data-driven: process and path signatures live in
 # ../references/culprits.tsv, so new culprits need no code change.
 # Bash 3.2 compatible (the macOS system bash). No dependencies beyond macOS.
@@ -607,7 +608,8 @@ render() {
       for (i=1;i<=nn;i++) printf "%s%s", (i>1?",":""), j(notes[i])
       printf "]}\n" }' "$W/decisions.tsv" "$W/machine.tsv" "$W/notes" "$W/ranked.tsv" > "$W/out.json"
   mkdir -p "$ENTROPY_STATE_DIR/runs"
-  cp "$W/out.json" "$ENTROPY_STATE_DIR/runs/$now.json"
+  [ ! -e "$ENTROPY_STATE_DIR/runs/$now.json" ] || { echo "entropy: run ID collision" >&2; return 1; }
+  cp "$W/out.json" "$ENTROPY_STATE_DIR/runs/$now.json" || return 1
   cp "$W/out.json" "$ENTROPY_STATE_DIR/last.json"
   ls -1 "$ENTROPY_STATE_DIR/runs" | sort -r | tail -n +21 | while read -r f; do rm -f "$ENTROPY_STATE_DIR/runs/$f"; done
 
@@ -615,7 +617,7 @@ render() {
     awk -F'\t' -v ts="$now" -v host="$(hostname -s)" '{printf "{\"ts\":%s,\"measurement_version\":2,\"host\":\"%s\",\"key\":\"%s\",\"cat\":\"%s\",\"size_kb\":%s,\"count\":%s}\n", ts, host, $4, $3, $6, $7}' "$W/ranked.tsv" >> "$hist"
   fi
 
-  if [ -n "$JSON" ]; then cat "$W/out.json"; return; fi
+  if [ -n "$JSON" ]; then render_table >/dev/null; cat "$W/out.json"; return; fi
   render_table
 }
 
@@ -844,8 +846,35 @@ remote_run() {
     T 120 ssh -o BatchMode=yes -o ConnectTimeout=8 "$host" bash -s -- "$@"
 }
 
+# Exact saved-run lookup for the agent and the bundled Mac reader. No last.json fallback.
+show_row() {
+  [ "$#" = 2 ] || { [ "$#" = 3 ] && [ "$3" = --json ]; } || return 2
+  [[ "$1" =~ ^[1-9][0-9]*$ && "$2" =~ ^E[1-9][0-9]*$ ]] || return 2
+  /usr/bin/perl -MJSON::PP -e '
+    my ($path,$run,$id,$mode)=@ARGV;
+    open my $fh, "<:raw", $path or die "Saved scan unavailable\n";
+    local $/;
+    my $scan=decode_json(<$fh>);
+    die "Mismatched run\n" unless $scan->{ts} eq $run;
+    my @rows=grep { defined($_->{id}) && $_->{id} eq $id } @{$scan->{items}};
+    die "Missing or ambiguous row\n" unless @rows==1;
+    my $row=$rows[0];
+    if ($mode eq "--json") {
+      print encode_json({run=>0+$run,host=>$scan->{host},row=>$row}),"\n";
+    } else {
+      binmode STDOUT, ":encoding(UTF-8)";
+      print "run: $run\nID: $id\n";
+      for my $field (qw(what key category path target size_kb owner action breaks confidence reason detail regrew prevent)) {
+        print "$field: $row->{$field}\n" if defined($row->{$field});
+      }
+    }
+  ' "$ENTROPY_STATE_DIR/runs/$1.json" "$1" "$2" "${3:-}"
+}
+
 main() {
   local host="" want_host="" deep="" a
+  if [ "${1:-}" = --show ]; then shift; show_row "$@"; return $?; fi
+  umask 077
   JSON=""; HELD=""; ALL=""
   while [ $# -gt 0 ]; do
     a=$1; shift
