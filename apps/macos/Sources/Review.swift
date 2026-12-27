@@ -248,6 +248,9 @@ struct Plan: View {
   @ObservedObject var m: Store
   @Local var copied = ""
   @Local var stale = false
+  @Local var busy = false
+  @Local var failure = ""
+  var eligible: Bool { m.selected.count == 1 && Cleanup.supports(m.selected[0]) }
   var body: some View {
     VStack(alignment: .leading, spacing: 15) {
       Text("Review plan").font(.title.bold())
@@ -255,7 +258,9 @@ struct Plan: View {
         .font(.callout.monospaced())
         .foregroundStyle(.secondary)
       Text(
-        "Copy a read-only CLI command for JSON, or a written request for your agent. Recheck each target and get separate approval before cleanup."
+        eligible
+          ? "Entropy checks for changes and active use before asking you to confirm. The cache stays on disk until you remove it from Trash."
+          : "Review only. For cleanup, select one supported package cache at a time. You can copy this plan for your agent."
       )
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
@@ -281,6 +286,9 @@ struct Plan: View {
           Text(m.prompt).foregroundStyle(.secondary).textSelection(.enabled)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 10)
       }
+      if !failure.isEmpty {
+        Text(failure).foregroundStyle(.orange).textSelection(.enabled)
+      }
       if stale {
         Text("The saved scan changed. Close this plan and reload.").foregroundStyle(.orange)
       }
@@ -288,13 +296,48 @@ struct Plan: View {
         Button("Close") { m.plan = false }.keyboardShortcut(.cancelAction)
         Spacer()
         if !copied.isEmpty { Label(copied, systemImage: "checkmark").foregroundStyle(.secondary) }
-        Button("Copy CLI command") { copy(true) }
+        Button("Copy CLI") { copy(true) }
           .disabled(stale || m.selected.isEmpty)
           .help("Copy a local read-only command bound to this scan and selection")
-        Button("Copy review request") { copy(false) }
-          .buttonStyle(.borderedProminent).disabled(stale || m.selected.isEmpty)
+        Button("Copy request") { copy(false) }
+          .disabled(stale || m.selected.isEmpty)
+        if eligible {
+          Button(busy ? "Checking…" : "Check & move…") { move() }
+            .buttonStyle(.borderedProminent).disabled(stale)
+        }
+      }.disabled(busy)
+    }.padding(25).frame(width: 690, height: 560).interactiveDismissDisabled(busy)
+  }
+  func move() {
+    guard eligible, !busy else { return }
+    let row = m.selected[0]
+    let run = m.data.run
+    busy = true
+    failure = ""
+    copied = ""
+    Task {
+      defer { busy = false }
+      do {
+        let ticket = try await Task.detached {
+          try Cleanup.prepare(run: run, ref: row.ref)
+        }.value
+        guard m.plan, m.data.run == run, m.selected.map(\.id) == [row.id],
+          row.paths == [ticket.path], ticket.key == row.key, ticket.cost == row.cost,
+          Double(ticket.kib) * 1024 / 1e9 == row.size
+        else {
+          stale = true
+          return
+        }
+        guard ticket.confirm() else { return }
+        _ = try await Task.detached { try Cleanup.apply(ticket) }.value
+        m.chosen = []
+        m.plan = false
+        m.load()
+        m.go(.receipts)
+      } catch {
+        failure = error.localizedDescription
       }
-    }.padding(25).frame(width: 650, height: 540)
+    }
   }
   func copy(_ command: Bool) {
     guard let fresh = try? Snapshot.read(), fresh.run == m.data.run,

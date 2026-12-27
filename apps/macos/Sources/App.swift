@@ -160,7 +160,7 @@ struct Shell: View {
               Text("Scanning with Entropy…")
             } else if m.chosen.isEmpty {
               Image(systemName: "info.circle")
-              Text("Select items for review. No files will be removed.").font(.callout)
+              Text("Review first. Moving a cache to Trash requires confirmation.").font(.callout)
             } else {
               Text("\(m.selected.count) selected").fontWeight(.semibold)
               Button("Clear selection") { m.chosen = [] }.buttonStyle(.link)
@@ -193,7 +193,9 @@ struct Shell: View {
     }.tint(Neon.accent).preferredColorScheme(.dark).navigationSplitViewStyle(.balanced).frame(
       minWidth: 990, minHeight: 650
     )
-    .onChange(of: phase) { if phase == .active { m.free = currentFree() } }
+    .onChange(of: phase) {
+      if phase == .active && !m.plan && !m.working && !m.measuring && m.detail == nil { m.load() }
+    }
     .onChange(of: m.page) {
       searching = false
       m.query = ""

@@ -3,9 +3,10 @@ import SwiftUI
 
 typealias Local<T> = SwiftUI.State<T>
 #if ENTROPY_FIXTURE
-let home = URL(fileURLWithPath:ProcessInfo.processInfo.environment["ENTROPY_FIXTURE_HOME"]!).resolvingSymlinksInPath()
+  let home = URL(fileURLWithPath: ProcessInfo.processInfo.environment["ENTROPY_FIXTURE_HOME"]!)
+    .resolvingSymlinksInPath()
 #else
-let home = FileManager.default.homeDirectoryForCurrentUser
+  let home = FileManager.default.homeDirectoryForCurrentUser
 #endif
 let root = home.appendingPathComponent(".local/state/entropy")
 let contents = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0]))
@@ -217,6 +218,10 @@ struct Snapshot {
         && Set(s.rows.map(\.ref).filter { $0 != "-" }) == Set(names.keys)
         && grid.contains(where: { $0.first == "SUM" }),
       "Scan data changed or is incomplete. Reload to try again.")
+    if dir == root {
+      let done = try Receipt.all().filter { $0.run == run && $0.state == "trashed" }
+      s.rows.removeAll { row in done.contains { $0.ref == row.ref && [$0.path] == row.paths } }
+    }
     return s
   }
 }
@@ -244,6 +249,7 @@ enum Page: String, CaseIterable, Identifiable {
 }
 @MainActor final class Store: ObservableObject {
   @Published var data = Snapshot()
+  @Published var receipts: [Receipt] = []
   @Published var page = Page.review
   @Published var query = ""
   @Published var chosen = Set<String>()
@@ -339,8 +345,15 @@ enum Page: String, CaseIterable, Identifiable {
   func load() {
     free = currentFree()
     do {
+      receipts = try Receipt.all()
+      if !FileManager.default.fileExists(atPath: root.appendingPathComponent("work/grid.tsv").path),
+        data.run == 0
+      {
+        problem = ""
+        return
+      }
       let fresh = try Snapshot.read()
-      if fresh.run != data.run {
+      if fresh.run != data.run || fresh.rows.map(\.id) != data.rows.map(\.id) {
         allocation = [:]
         measuredRun = nil
         chosen = []
