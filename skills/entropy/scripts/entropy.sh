@@ -562,6 +562,7 @@ prepare_decisions() {
 render() {
   local now hist=$ENTROPY_STATE_DIR/history.jsonl tz off f
   now=$(date +%s)
+  if [ -e "$ENTROPY_STATE_DIR/runs/$now.json" ]; then sleep 1; now=$(date +%s); fi
   RUN_TS=$now
   tz=$(date +%z); off=$(( 10#${tz:1:2} * 3600 + 10#${tz:3:2} * 60 )); [ "${tz:0:1}" = "-" ] && off=$((-off))
   MINKB=$((ENTROPY_MIN_MB * 1024)); [ -n "$ALL" ] && MINKB=0
@@ -822,7 +823,7 @@ render_table() {
   fi
 
   [ "$nsmall" -gt 0 ] && printf '   + %s small items (%s %s) %s --all\n' "$nsmall" "$([ $asc = 1 ] && echo '~' || echo '≈')" "$smallkb" "$sepd"
-  if [ -n "$HELD" ] && [ "$nheld" -gt 0 ]; then
+  if [ -n "${HELD:-}" ] && [ "$nheld" -gt 0 ]; then
     echo
     grid HELD
   fi
