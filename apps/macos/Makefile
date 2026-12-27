@@ -1,0 +1,29 @@
+export DEVELOPER_DIR ?= /Applications/Xcode.app/Contents/Developer
+SKILL = ../../skills/entropy
+APP = dist/Entropy.app
+B = $(APP)/Contents
+SWIFTC = xcrun swiftc -target $(shell uname -m)-apple-macosx26.0 -parse-as-library -whole-module-optimization -num-threads 4 -import-objc-header Sources/Allocation.h dist/Allocation.o
+CORE = Sources/Model.swift $(wildcard Sources/Cleanup*.swift)
+.PHONY: build test smoke
+dist/Allocation.o: Sources/Allocation.c Sources/Allocation.h
+	mkdir -p dist
+	xcrun clang -O2 -Wall -c $< -o $@
+build: dist/Allocation.o
+	mkdir -p $(B)/MacOS $(B)/Helpers $(B)/Resources/scripts $(B)/Resources/references
+	cp Info.plist $(B)/
+	cp Art/Entropy.icns $(B)/Resources/
+	cp $(SKILL)/scripts/entropy.sh $(B)/Resources/scripts/
+	cp $(SKILL)/references/culprits.tsv $(B)/Resources/references/
+	/usr/bin/plutil -replace EntropyRevision -string "$$(git rev-parse --short HEAD 2>/dev/null || echo local)" $(B)/Info.plist
+	$(SWIFTC) $(CORE) CLI/Main.swift -o $(B)/Helpers/entropy
+	$(SWIFTC) Sources/*.swift -o $(B)/MacOS/Entropy
+	codesign --force --sign - $(B)/Helpers/entropy
+	codesign --force --sign - $(APP)
+	codesign --verify --deep --strict $(APP)
+test: dist/Allocation.o
+	mkdir -p build
+	$(SWIFTC) $(CORE) Sources/Charts.swift Sources/Map.swift Sources/Review.swift Tests/Check.swift -o dist/Check
+	dist/Check
+smoke: build
+	$(B)/Helpers/entropy --help
+	python3 Tests/cli.py $(B)/Helpers/entropy

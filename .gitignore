@@ -1,1 +1,5 @@
 .DS_Store
+apps/macos/dist/
+apps/macos/build/
+apps/macos/Art/Entropy.iconset/
+.local/

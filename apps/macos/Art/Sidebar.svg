@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <defs><linearGradient id="filament" gradientUnits="userSpaceOnUse" x1="1" y1="4" x2="23" y2="20">
+    <stop stop-color="#FF9C81"/><stop offset=".25" stop-color="#FF4D5F"/><stop offset=".5" stop-color="#FF5283"/>
+    <stop offset=".75" stop-color="#E784EB"/><stop offset="1" stop-color="#AB8BFF"/>
+  </linearGradient></defs>
+  <path d="M1 1H8V8H16V16H23V23H9A8 8 0 0 1 1 15Z" fill="none" stroke="url(#filament)" stroke-width="2" stroke-linejoin="round"/>
+  <rect x="12" width="5" height="5" rx=".75" fill="#FFD078"/>
+  <rect x="19" y="9" width="5" height="5" rx=".75" fill="#47E0C3"/>
+</svg>
