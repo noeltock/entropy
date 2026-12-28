@@ -17,7 +17,7 @@ import SwiftUI
           .disabled(m.selected.isEmpty || m.working || m.measuring || !m.problem.isEmpty)
       }
       CommandMenu("Navigate") {
-        ForEach(Array(Page.allCases.enumerated()), id: \.offset) { i, p in
+        ForEach(Array(Page.allCases.prefix(9).enumerated()), id: \.offset) { i, p in
           Button(p.rawValue) { m.go(p) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1))))
         }
         Divider()
@@ -73,33 +73,40 @@ struct Shell: View {
   @Environment(\.scenePhase) var phase
   var body: some View {
     NavigationSplitView {
-      VStack(alignment: .leading, spacing: 0) {
-        Brand().padding(.leading, 10).padding(.top, 7).padding(.bottom, 16)
-        ForEach([Page.review, .growth, .receipts]) { p in nav(p) }
-        Text("Inspect").font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(
-          .leading, 12
-        ).padding(.top, 22).padding(.bottom, 6)
-        ForEach([Page.files, .trees, .process, .held]) { p in nav(p) }
-        Spacer()
-        if !m.raw.isEmpty {
-          Button("Full scan report") { m.report = true }.buttonStyle(.link).padding(10)
-        }
-        HStack(spacing: 9) {
-          Image(systemName: "laptopcomputer").font(.title2)
-          VStack(alignment: .leading, spacing: 3) {
-            Text("This Mac").fontWeight(.medium)
-            Text(m.working ? "Scanning…" : m.data.run == 0 ? "No saved scan" : dateText(m.data.run))
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          Brand().padding(.leading, 10).padding(.top, 7).padding(.bottom, 16)
+          ForEach([Page.review, .growth, .receipts]) { p in nav(p) }
+          Text("Inspect").font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(
+            .leading, 12
+          ).padding(.top, 22).padding(.bottom, 6)
+          ForEach([Page.files, .trees, .process, .held]) { p in nav(p) }
+          Text("Diagnose").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            .padding(.leading, 12).padding(.top, 16).padding(.bottom, 6)
+          ForEach(Page.diagnostics) { p in nav(p) }
+          Spacer()
+          if !m.raw.isEmpty {
+            Button("Full scan report") { m.report = true }.buttonStyle(.link).padding(10)
+          }
+          HStack(spacing: 9) {
+            Image(systemName: "laptopcomputer").font(.title2)
+            VStack(alignment: .leading, spacing: 3) {
+              Text("This Mac").fontWeight(.medium)
+              Text(
+                m.working ? "Scanning…" : m.data.run == 0 ? "No saved scan" : dateText(m.data.run)
+              )
               .font(.system(size: 10.5, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.9)
               .foregroundStyle(.secondary)
-          }
-          Spacer()
-          Button {
-            m.load()
-          } label: {
-            Image(systemName: "arrow.clockwise")
-          }.buttonStyle(.plain).help("Reload saved scan (⌘R)").disabled(m.working || m.measuring)
-        }.padding(10).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
-      }.padding(.horizontal, 10).padding(.bottom, 9).background(Neon.sidebar.ignoresSafeArea())
+            }
+            Spacer()
+            Button {
+              m.load()
+            } label: {
+              Image(systemName: "arrow.clockwise")
+            }.buttonStyle(.plain).help("Reload saved scan (⌘R)").disabled(m.working || m.measuring)
+          }.padding(10).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+        }.padding(.horizontal, 10).padding(.bottom, 9)
+      }.background(Neon.sidebar.ignoresSafeArea())
         .navigationSplitViewColumnWidth(
           min: 185, ideal: 204, max: 245)
     } detail: {
@@ -139,7 +146,9 @@ struct Shell: View {
         }
         ScrollView {
           Group {
-            if m.working && m.data.run == 0 {
+            if m.page.diagnostic && m.query.isEmpty {
+              Inspector(m: m, page: m.page).id(m.page)
+            } else if m.working && m.data.run == 0 {
               ProgressView("Scanning this Mac…").frame(maxWidth: .infinity).padding(.top, 80)
             } else if m.page == .receipts && m.query.isEmpty {
               Receipts(m: m)
@@ -163,7 +172,7 @@ struct Shell: View {
             maxWidth: 1220, alignment: .leading
           ).frame(maxWidth: .infinity)
         }.id(m.query.isEmpty ? m.page.rawValue : "search")
-        if m.data.run != 0 && (m.page != .receipts || m.working) {
+        if !m.page.diagnostic && m.data.run != 0 && (m.page != .receipts || m.working) {
           Divider()
           HStack(spacing: 12) {
             if m.working {
@@ -202,7 +211,7 @@ struct Shell: View {
           }
         }
     }.tint(Neon.accent).preferredColorScheme(.dark).navigationSplitViewStyle(.balanced).frame(
-      minWidth: 990, minHeight: 650
+      minWidth: 990, minHeight: 696
     )
     .onChange(of: phase) {
       if phase == .active && !m.confirming && !m.report && !m.plan && !m.working && !m.measuring

@@ -234,9 +234,21 @@ enum Page: String, CaseIterable, Identifiable {
   case trees = "Worktrees"
   case process = "Processes"
   case held = "Protected"
+  case orb = "OrbStack"
+  case changes = "Disk changes"
+  case footprint = "Projects"
+  case regrowth = "Regrowth"
+  case atlas = "Storage atlas"
+  static let diagnostics: [Page] = [.orb, .changes, .footprint, .regrowth, .atlas]
+  var diagnostic: Bool { Self.diagnostics.contains(self) }
   var id: Self { self }
   var glyph: String {
     switch self {
+    case .orb: "shippingbox"
+    case .changes: "chart.bar.xaxis"
+    case .footprint: "folder"
+    case .regrowth: "square.grid.3x3"
+    case .atlas: "rectangle.3.group"
     case .review: "tray"
     case .growth: "chart.xyaxis.line"
     case .receipts: "clock.arrow.circlepath"

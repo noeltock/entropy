@@ -6,7 +6,9 @@ extension Diagnosis {
     let image = home.appendingPathComponent(
       "Library/Group Containers/HUAQ24HBR6.dev.orbstack/data/data.img")
     var st = stat()
-    if lstat(image.path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG {
+    if [image.appendingPathExtension("raw"), image].contains(where: {
+      lstat($0.path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG
+    }) {
       rows.append(
         Finding(
           name: "OrbStack virtual disk", group: "On Mac",
