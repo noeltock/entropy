@@ -58,8 +58,9 @@ struct Inspector: View {
         TextField("Filter names, sources and links", text: $filter).textFieldStyle(.roundedBorder)
         DiagnosticPlot(
           report: result, page: page, filter: filter,
-          open: { path in
-            if page == .atlas {
+          open: { item in
+            let path = item.detail
+            if page == .atlas && item.group == "Directory" {
               folder = URL(fileURLWithPath: path)
               filter = ""
               refresh += 1
@@ -104,17 +105,26 @@ struct Inspector: View {
 struct DiagnosticPlot: View {
   let report: Diagnosis, page: Page
   var filter = ""
-  var open: (String) -> Void = { _ in }
+  var open: (Finding) -> Void = { _ in }
   @Local var focus: Int?
   @Local var link = ""
+  @Local var resource = "Containers"
+  func kind(_ r: Finding) -> String { r.links.isEmpty ? r.group : "Containers" }
+  var resources: [String] {
+    ["Containers", "Volume", "Image", "Build cache", "On Mac"].filter { key in
+      report.rows.contains { kind($0) == key }
+    }
+  }
+  var active: String { resources.contains(resource) ? resource : resources.first ?? "" }
   @Local var byName = false
   func linkColor(_ key: String) -> Color {
     key.hasPrefix("volume:") ? amber : key.hasPrefix("bind:") ? sky : purple
   }
   var ids: [Int] {
-    report.rows.indices.filter { i in
+    let category = page == .orb ? active : ""
+    return report.rows.indices.filter { i in
       let r = report.rows[i]
-      return (link.isEmpty || r.links.contains(link))
+      return (page != .orb || kind(r) == category) && (link.isEmpty || r.links.contains(link))
         && (filter.isEmpty
           || ([r.name, r.group, r.detail] + r.links).joined(separator: " ")
             .localizedCaseInsensitiveContains(filter))
@@ -135,10 +145,24 @@ struct DiagnosticPlot: View {
       ?? (page == .orb ? list.first(where: { !report.rows[$0].links.isEmpty }) : nil) ?? list.first
     VStack(alignment: .leading, spacing: 14) {
       Text(report.note).foregroundStyle(.secondary).textSelection(.enabled)
+      if page == .orb && !resources.isEmpty {
+        Picker(
+          "Storage",
+          selection: Binding(
+            get: { active },
+            set: {
+              resource = $0
+              link = ""
+              focus = nil
+            })
+        ) {
+          ForEach(resources, id: \.self) { key in Text(key).tag(key) }
+        }.labelsHidden().pickerStyle(.segmented)
+      }
       HStack {
         Text("\(list.count) results").fontWeight(.semibold)
         Picker("Sort", selection: $byName) {
-          Text(page == .orb ? "Engine" : "Magnitude").tag(false)
+          Text("Magnitude").tag(false)
           Text("Name").tag(true)
         }.labelsHidden().pickerStyle(.segmented).fixedSize()
         Spacer()
@@ -155,10 +179,25 @@ struct DiagnosticPlot: View {
       }
       if let pick {
         let r = report.rows[pick]
-        if page == .atlas {
-          Text("Largest 32 measured directories · area by allocation").font(.caption)
-            .foregroundStyle(.secondary)
-          atlas(list.sorted { (report.rows[$0].gbValue ?? 0) > (report.rows[$1].gbValue ?? 0) })
+        if page == .atlas || page == .footprint || (page == .orb && active != "On Mac") {
+          let measured = list.filter { (report.rows[$0].gbValue ?? 0) > 0 }.sorted {
+            (report.rows[$0].gbValue ?? 0) > (report.rows[$1].gbValue ?? 0)
+          }
+          if !measured.isEmpty {
+            let total = measured.reduce(0.0) { $0 + (report.rows[$1].gbValue ?? 0) }
+            HStack {
+              Text(gb(total)).font(.title2.monospacedDigit().weight(.medium))
+              Text(
+                page == .orb && active == "Image"
+                  ? "unique layers"
+                  : page == .orb && active == "Containers" ? "writable layers" : "measured"
+              ).foregroundStyle(.secondary)
+              Spacer()
+              Text("Area by size  ·  \(measured.count) items").font(.callout.monospaced())
+                .foregroundStyle(.secondary)
+            }
+            atlas(measured, pick, total)
+          }
         }
         if page == .orb && !r.links.isEmpty {
           connections(r)
@@ -170,6 +209,7 @@ struct DiagnosticPlot: View {
           HStack {
             Text(r.name).font(.headline).lineLimit(2)
             Spacer()
+            Text(metric(r)).font(.headline.monospacedDigit())
             Text(r.group).foregroundStyle(Neon.highlight).font(.callout.monospaced())
           }
           if page == .footprint {
@@ -181,15 +221,17 @@ struct DiagnosticPlot: View {
           }
           Text(r.detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
           if page == .atlas || page == .footprint {
-            Button(page == .atlas ? "Explore directory →" : "Reveal in Finder") { open(r.detail) }
-              .buttonStyle(.link)
+            Button(
+              page == .atlas && r.group == "Directory" ? "Explore directory →" : "Reveal in Finder"
+            ) { open(r) }
+            .buttonStyle(.link)
           }
         }.padding(14).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
         HStack(spacing: 12) {
           Text(page == .orb ? "Resource" : "Source").frame(width: 210, alignment: .leading)
           Text(
             page == .orb
-              ? "Reference or estimate"
+              ? "0 – " + gb(maxSize)
               : page == .changes
                 ? "← Shrank      ·      Grew →"
                 : page == .regrowth
@@ -197,7 +239,7 @@ struct DiagnosticPlot: View {
           ).frame(maxWidth: .infinity, alignment: page == .changes ? .center : .leading)
           Text(
             page == .regrowth
-              ? "Increase" : page == .changes ? "Change" : page == .orb ? "Scope" : "Allocated"
+              ? "Gain / current" : page == .changes ? "Change" : page == .orb ? "Size" : "Allocated"
           ).frame(width: 110, alignment: .trailing)
         }.font(.caption.monospaced()).foregroundStyle(.secondary).padding(.horizontal, 12)
         Divider()
@@ -233,16 +275,12 @@ struct DiagnosticPlot: View {
     }
   }
   func metric(_ r: Finding) -> String {
-    if page == .orb && r.gbValue == nil {
-      return r.links.isEmpty
-        ? "Engine" : String(r.detail.split(separator: " ").first ?? "Container")
-    }
     if page == .changes, let n = r.gbValue { return delta(n) }
     return gb(r.gbValue)
   }
   @ViewBuilder func chart(_ row: Finding, _ peak: Double, _ i: Int) -> some View {
-    if page == .orb {
-      Text(row.links.first ?? row.detail).font(.callout.monospaced()).foregroundStyle(.secondary)
+    if row.gbValue == nil {
+      Text("Unmeasured").font(.callout.monospaced()).foregroundStyle(.secondary)
         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
     } else {
       Canvas { ctx, s in
@@ -276,13 +314,13 @@ struct DiagnosticPlot: View {
         } else if let v = row.gbValue {
           let half = page == .changes
           let w = s.width * (half ? 0.5 : 1)
-          let a = max(1, w * abs(v) / max(0.000001, peak))
+          let a = peak > 0 ? w * abs(v) / peak : 0
           if half {
             ctx.fill(Path(CGRect(x: w, y: 0, width: 1, height: s.height)), with: .color(.secondary))
           }
           ctx.fill(
             Path(
-              roundedRect: CGRect(x: half ? (v < 0 ? w - a : w) : 0, y: 8, width: a, height: 6),
+              roundedRect: CGRect(x: half ? (v < 0 ? w - a : w) : 0, y: 6, width: a, height: 10),
               cornerRadius: 3), with: .color(half ? (v < 0 ? jade : amber) : c))
         }
       }.frame(height: page == .regrowth ? 36 : 22)
@@ -324,10 +362,13 @@ struct DiagnosticPlot: View {
       }
     }.fixedSize(horizontal: false, vertical: true)
   }
-  func atlas(_ list: [Int]) -> some View {
-    let data = list.filter { (report.rows[$0].gbValue ?? 0) > 0 }.prefix(32).map { i in
+  func atlas(_ list: [Int], _ selected: Int, _ total: Double) -> some View {
+    let data = list.map { i in
       Row(
-        id: String(i), ref: "-", key: "", title: report.rows[i].name, category: "", owner: "",
+        id: String(i), ref: "-", key: "",
+        title: page == .footprint
+          ? report.rows[i].group + " / " + report.rows[i].name : report.rows[i].name, category: "",
+        owner: "",
         size: report.rows[i].gbValue, reason: "", detail: "", cost: "", prevent: "", returned: "",
         paths: [], held: true, rank: nil, bound: nil)
     }
@@ -339,17 +380,27 @@ struct DiagnosticPlot: View {
           focus = i
         } label: {
           ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6).fill(color.opacity(focus == i ? 0.43 : 0.19))
+            Rectangle().fill(
+              color.opacity(selected == i ? 0.49 : 0.16 + 0.16 * sqrt((tile.row.size ?? 0) / total))
+            )
+            .overlay { if selected == i { Rectangle().strokeBorder(color, lineWidth: 1.5) } }
             if tile.rect.width > 74 && tile.rect.height > 44 {
               VStack(alignment: .leading) {
                 Text(tile.row.title).lineLimit(1)
-                Text(gb(tile.row.size)).font(.caption.monospaced()).foregroundStyle(color)
+                Text(gb(tile.row.size)).font(.callout.monospaced())
+                if tile.rect.height > 85 && tile.rect.width > 110 {
+                  Spacer()
+                  Text(
+                    ((tile.row.size ?? 0) / total).formatted(.percent.precision(.fractionLength(1)))
+                  ).font(.title2.monospacedDigit()).foregroundStyle(.white.opacity(0.78))
+                }
               }.padding(7)
             }
-          }.frame(width: max(0, tile.rect.width - 3), height: max(0, tile.rect.height - 3))
+          }.frame(width: max(0, tile.rect.width - 1), height: max(0, tile.rect.height - 1))
             .clipped()
-        }.buttonStyle(.plain).position(x: tile.rect.midX, y: tile.rect.midY).help(tile.row.title)
+        }.buttonStyle(.plain).position(x: tile.rect.midX, y: tile.rect.midY).help(
+          tile.row.title + " · " + gb(tile.row.size))
       }
-    }.frame(height: data.isEmpty ? 0 : 230)
+    }.frame(height: data.isEmpty ? 0 : 264)
   }
 }
