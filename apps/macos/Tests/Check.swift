@@ -31,6 +31,17 @@ import Foundation
     precondition(project.rows.count == 2 && project.rows.allSatisfy { $0.gbValue != nil })
     precondition((try? Diagnosis.folders(home.deletingLastPathComponent(),projects:false)) == nil)
     #endif
+    var sample = (1...9).map { Finding(name: "cache", group: String($0), detail: "", gbValue: Double($0)) }
+    sample.append(Finding(name: "build", group: "1", detail: "", gbValue: 12))
+    sample.append(Finding(name: "unknown", group: "1", detail: ""))
+    let groups = StrataColumn.grouped(sample, ids: Array(sample.indices))
+    precondition(groups.count == 6 && groups.first?.amount == 13 && groups.last?.items.count == 4)
+    let cells = StrataColumn.layout(groups, rows: sample, size: CGSize(width: 900, height: 300))
+    precondition(Set(cells.map(\.index)) == Set(0..<10))
+    for cell in cells {
+      let share = cell.rect.width * cell.rect.height / 270000
+      precondition(abs(share - sample[cell.index].gbValue! / 57) < 1e-9)
+    }
     let m = Store()
     m.load()
     precondition(m.problem.isEmpty, m.problem)

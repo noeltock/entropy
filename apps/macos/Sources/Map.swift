@@ -28,8 +28,8 @@ func partition(_ rows: [Row], _ area: CGRect, _ weights: [String: Double]? = nil
 }
 struct TreeMap: View {
   @ObservedObject var m: Store
-  private let reviewColor = Color(0x7152BF)
-  private let protectedColor = Color(0x455B76)
+  private let reviewColor = Color(0x574A78)
+  private let protectedColor = Color(0x344B55)
   @Local var focus: String?
   @Local var filter = 0
   @Local var showPrivate = false
@@ -119,15 +119,17 @@ struct TreeMap: View {
   }
   func block(_ tile: Tile) -> some View {
     let r = tile.row
-    let w = max(0, tile.rect.width - 3)
-    let h = max(0, tile.rect.height - 3)
+    let w = max(0, tile.rect.width - 1)
+    let h = max(0, tile.rect.height - 1)
     let color = r.locked ? protectedColor : reviewColor
     let display = r.owner == "small" ? "Other repos" : r.owner
     return Button {
       m.detail = r
     } label: {
       ZStack(alignment: .topLeading) {
-        RoundedRectangle(cornerRadius: min(9, min(w, h) / 5)).fill(color.gradient)
+        Rectangle().fill(color).overlay {
+          if focus == r.id { Rectangle().strokeBorder(Neon.selection, lineWidth: 1.5) }
+        }
         if w > 48 && h > 24 {
           VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
@@ -152,5 +154,51 @@ struct TreeMap: View {
     ).opacity(focus == nil || focus == r.id ? 1 : 0.69)
       .onHover { b in if b { focus = r.id } else if focus == r.id { focus = nil } }
       .offset(x: tile.rect.minX + 1.5, y: tile.rect.minY + 1.5)
+  }
+}
+
+// Each row appears once. The final column absorbs the long tail without enlarging tiny items.
+struct StrataColumn {
+  let name: String
+  let items: [Int]
+  let amount: Double
+
+  static func grouped(_ rows: [Finding], ids: [Int]) -> [Self] {
+    let positive = ids.filter { (rows[$0].gbValue ?? 0) > 0 }
+    let groups = Dictionary(grouping: positive) { rows[$0].group }
+    func column(_ name: String, _ items: [Int]) -> Self {
+      Self(name: name, items: items, amount: items.reduce(0) { $0 + (rows[$1].gbValue ?? 0) })
+    }
+    var ordered = [StrataColumn]()
+    for (key, values) in groups { ordered.append(column(key, values)) }
+    ordered.sort { left, right in
+      if left.amount == right.amount { return left.name < right.name }
+      return left.amount > right.amount
+    }
+    guard ordered.count > 6 else { return ordered }
+    let tail = ordered.dropFirst(5)
+    return Array(ordered.prefix(5)) + [column("Other (\(tail.count))", tail.flatMap(\.items))]
+  }
+
+  struct Cell {
+    let index: Int, column: Int, rank: Int, rect: CGRect
+  }
+  static func layout(_ columns: [Self], rows: [Finding], size: CGSize) -> [Cell] {
+    let total = columns.reduce(0) { $0 + $1.amount }
+    var cells = [Cell]()
+    var x = 0.0
+    for (i, group) in columns.enumerated() {
+      let width = size.width * group.amount / total
+      var y = 0.0
+      for (j, id) in group.items.enumerated() {
+        let height = size.height * (rows[id].gbValue ?? 0) / group.amount
+        cells.append(
+          Cell(
+            index: id, column: i, rank: j, rect: CGRect(x: x, y: y, width: width, height: height)))
+        y += height
+      }
+      x += width
+    }
+    return cells
   }
 }
