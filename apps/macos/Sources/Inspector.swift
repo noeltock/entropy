@@ -108,6 +108,7 @@ struct DiagnosticPlot: View {
   var open: (Finding) -> Void = { _ in }
   @Local var focus: Int?
   @Local var link = ""
+  @AppStorage("diagnosticCompact") var compact = false
   @Local var resource = "Containers"
   func kind(_ r: Finding) -> String { r.links.isEmpty ? r.group : "Containers" }
   var resources: [String] {
@@ -193,7 +194,11 @@ struct DiagnosticPlot: View {
                   : page == .orb && active == "Containers" ? "writable layers" : "measured"
               ).foregroundStyle(.secondary)
               Spacer()
-              Text("Area by size  ·  \(measured.count) items").font(.callout.monospaced())
+              Text("Share of total").font(.callout.monospaced())
+              Picker("Layout", selection: $compact) {
+                Text("Map").tag(false)
+                Text("Strip").tag(true)
+              }.labelsHidden().pickerStyle(.segmented).fixedSize()
                 .foregroundStyle(.secondary)
             }
             atlas(measured, pick, total)
@@ -252,14 +257,22 @@ struct DiagnosticPlot: View {
               HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                   Text(row.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                  if page == .footprint || page == .orb || page == .regrowth {
+                  if page == .footprint || page == .orb
+                    || (page == .regrowth && row.group.hasPrefix("Seen after"))
+                  {
                     Text(row.group).font(.caption.monospaced()).foregroundStyle(.secondary)
                       .lineLimit(
                         1)
                   }
                 }.frame(width: 210, alignment: .leading)
                 chart(row, maxSize, i)
-                Text(metric(row)).font(.callout.monospaced()).frame(
+                VStack(alignment: .trailing, spacing: 3) {
+                  Text(metric(row)).font(.callout.monospaced())
+                  if page == .regrowth, let latest = row.samples.last ?? nil {
+                    Text(gb(latest) + " now").font(.caption.monospaced()).foregroundStyle(
+                      .secondary)
+                  }
+                }.frame(
                   width: 110, alignment: .trailing)
               }.padding(.horizontal, 12).frame(height: page == .changes || page == .atlas ? 36 : 49)
                 .contentShape(Rectangle())
@@ -275,7 +288,11 @@ struct DiagnosticPlot: View {
     }
   }
   func metric(_ r: Finding) -> String {
-    if page == .changes, let n = r.gbValue { return delta(n) }
+    if page == .changes || (page == .regrowth && !r.group.hasPrefix("Seen after")),
+      let n = r.gbValue
+    {
+      return delta(n)
+    }
     return gb(r.gbValue)
   }
   @ViewBuilder func chart(_ row: Finding, _ peak: Double, _ i: Int) -> some View {
@@ -362,6 +379,15 @@ struct DiagnosticPlot: View {
       }
     }.fixedSize(horizontal: false, vertical: true)
   }
+  func layout(_ data: [Row], _ size: CGSize, _ total: Double) -> [Tile] {
+    if !compact { return partition(data, CGRect(origin: .zero, size: size)) }
+    var x: CGFloat = 0
+    return data.map { row in
+      let width = size.width * (row.size ?? 0) / total
+      defer { x += width }
+      return Tile(row: row, rect: CGRect(x: x, y: 0, width: width, height: size.height))
+    }
+  }
   func atlas(_ list: [Int], _ selected: Int, _ total: Double) -> some View {
     let data = list.map { i in
       Row(
@@ -373,7 +399,7 @@ struct DiagnosticPlot: View {
         paths: [], held: true, rank: nil, bound: nil)
     }
     return GeometryReader { g in
-      ForEach(partition(data, CGRect(origin: .zero, size: g.size))) { tile in
+      ForEach(layout(data, g.size, total)) { tile in
         let i = Int(tile.id) ?? 0
         let color = purple
         Button {
@@ -392,7 +418,7 @@ struct DiagnosticPlot: View {
                   Spacer()
                   Text(
                     ((tile.row.size ?? 0) / total).formatted(.percent.precision(.fractionLength(1)))
-                  ).font(.title2.monospacedDigit()).foregroundStyle(.white.opacity(0.78))
+                  ).font(.callout.monospaced()).foregroundStyle(.white.opacity(0.78))
                 }
               }.padding(7)
             }
@@ -401,6 +427,6 @@ struct DiagnosticPlot: View {
         }.buttonStyle(.plain).position(x: tile.rect.midX, y: tile.rect.midY).help(
           tile.row.title + " · " + gb(tile.row.size))
       }
-    }.frame(height: data.isEmpty ? 0 : 264)
+    }.frame(height: data.isEmpty ? 0 : compact ? 30 : 248)
   }
 }
