@@ -263,6 +263,6 @@ struct Shell: View {
       .overlay(
         RoundedRectangle(cornerRadius: 9).stroke(
           purple.opacity(active ? 0.29 : 0), lineWidth: 0.8))
-    }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    }.buttonStyle(.plain).focusEdge(active).accessibilityAddTraits(active ? .isSelected : [])
   }
 }

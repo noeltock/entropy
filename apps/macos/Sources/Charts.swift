@@ -103,7 +103,7 @@ func plot(
     let rect = CGRect(
       x: CGFloat(i) * dx - 3.8, y: h - (h - 3) * v / top - 3.8, width: 7.6, height: 7.6)
     ctx.fill(Path(ellipseIn: rect), with: .color(tint))
-    ctx.stroke(Path(ellipseIn: rect), with: .color(.white), lineWidth: 1.6)
+    ctx.stroke(Path(ellipseIn: rect), with: .color(Neon.selection), lineWidth: 1.6)
   }
 }
 struct Landscape: View {
@@ -192,7 +192,7 @@ struct Landscape: View {
             let x = s.width * Double(i) / Double(max(1, dates.count - 1))
             c.stroke(
               line([.init(x: x, y: 0), .init(x: x, y: s.height)]),
-              with: .color(.primary.opacity(0.55)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+              with: .color(Neon.selection.opacity(0.85)), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
           }
         }.contentShape(Rectangle()).overlay {
           GeometryReader { g in
@@ -332,7 +332,7 @@ struct Growth: View {
           c.fill(
             Path(
               roundedRect: CGRect(x: dx * CGFloat(i), y: 0, width: dx, height: s.height),
-              cornerRadius: 3), with: .color(.primary.opacity(0.075)))
+              cornerRadius: 3), with: .color(Neon.selection.opacity(0.17)))
         }.contentShape(Rectangle()).onContinuousHover { phase in
           switch phase {
           case .active(let p): pos = Int(p.x / max(1, g.size.width) * Double(ts.count))

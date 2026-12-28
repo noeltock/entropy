@@ -129,8 +129,8 @@ struct ItemView: View {
         }.contentShape(Rectangle())
       }.buttonStyle(.plain)
     }.padding(.horizontal, 9).padding(.vertical, 10).background(
-      .primary.opacity(over ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 9)
-    ).onHover { over = $0 }
+      m.chosen.contains(row.id) ? Neon.highlight.opacity(0.11) : Color.primary.opacity(over ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 9)
+    ).focusEdge(m.chosen.contains(row.id)).onHover { over = $0 }
       .overlay(alignment: .bottom) { Divider().padding(.leading, 35) }
   }
 }

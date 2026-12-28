@@ -7,13 +7,15 @@ extension Color {
       blue: Double(hex & 255) / 255)
   }
 }
-let purple = Color(0xAB8BFF)
-let sky = Color(0x63B8FF)
-let jade = Color(0x47E0C3)
+let purple = Neon.highlight
+let sky = Color(0x83C7DB)
+let jade = Color(0x78D8C9)
 let amber = Color(0xFFD078)
-let orchid = Color(0xE784EB)
+let orchid = Color(0xEC92B1)
 
 enum Neon {
+  static let selection = Color(0xFF967B)
+  static let series = [highlight, Color(0x9F97EF), sky, jade, Color(0x91ACED), orchid]
   static let base = Color(0x121218)
   static let sidebar = Color(0x1C1C22)
   static let accent = Color(0x8057D6)
@@ -253,5 +255,16 @@ extension Ticket: Identifiable {
     NSApp.activate(ignoringOtherApps: true)
     defer { panel.orderOut(nil) }
     return NSApp.runModal(for: panel) == .OK
+  }
+}
+
+extension View {
+  func focusEdge(_ active: Bool) -> some View {
+    overlay(alignment: .leading) {
+      if active {
+        Capsule().fill(Neon.selection).frame(width: 2).padding(.vertical, 7)
+          .allowsHitTesting(false)
+      }
+    }
   }
 }

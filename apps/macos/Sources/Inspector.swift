@@ -277,7 +277,7 @@ struct DiagnosticPlot: View {
               }.padding(.horizontal, 12).frame(height: page == .changes || page == .atlas ? 36 : 49)
                 .contentShape(Rectangle())
             }.buttonStyle(.plain).background(
-              pick == i ? purple.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9))
+              pick == i ? purple.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9)).focusEdge(pick == i)
           }
         }
       } else {
@@ -409,7 +409,7 @@ struct DiagnosticPlot: View {
             Rectangle().fill(
               color.opacity(selected == i ? 0.49 : 0.16 + 0.16 * sqrt((tile.row.size ?? 0) / total))
             )
-            .overlay { if selected == i { Rectangle().strokeBorder(color, lineWidth: 1.5) } }
+            .overlay { if selected == i { Rectangle().strokeBorder(Neon.selection, lineWidth: 1.5) } }
             if tile.rect.width > 74 && tile.rect.height > 44 {
               VStack(alignment: .leading) {
                 Text(tile.row.title).lineLimit(1)
