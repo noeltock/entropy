@@ -23,7 +23,8 @@ extension Diagnosis {
     }
     let local = ["--context", "orbstack"]
     do {
-      guard ProcessInfo.processInfo.environment["DOCKER_HOST"] == nil,
+      guard FileManager.default.fileExists(atPath: home.path + "/.orbstack/run/docker.sock"),
+        ProcessInfo.processInfo.environment["DOCKER_HOST"] == nil,
         [nil, "orbstack"].contains(ProcessInfo.processInfo.environment["DOCKER_CONTEXT"]),
         try query(["context", "show"]) == ["orbstack"],
         try query(["context", "inspect", "orbstack", "--format", "{{.Endpoints.docker.Host}}"]) == [
@@ -31,55 +32,13 @@ extension Diagnosis {
         ],
         try query(local + ["info", "--format", "{{.Name}}"]) == ["orbstack"]
       else { throw Hold("Context mismatch") }
-      let format =
-        #"{{.Label "com.docker.compose.project"}}|{{.Names}}|{{.State}}|{{.Image}}|{{.Ports}}"#
-      let list = try query(local + ["ps", "-a", "--format", format])
-      let names = list.compactMap { line -> String? in
-        let f = line.components(separatedBy: "|")
-        return f.count == 5 ? f[1] : nil
-      }
-      let mounts =
-        names.isEmpty
-        ? []
-        : try query(
-          local + [
-            "container", "inspect", "--format",
-            #"{{.Name}}|{{range .Mounts}}{{.Type}}:{{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}|{{end}}"#,
-            "--",
-          ] + Array(names.prefix(250)))
-      var refs = [String: [String]]()
-      for mount in mounts {
-        let a = mount.components(separatedBy: "|")
-        refs[String(a[0].dropFirst())] = a.dropFirst().filter { !$0.isEmpty }
-      }
-      for line in list {
-        let f = line.components(separatedBy: "|")
-        guard f.count == 5 else { continue }
-        let links = ["image:" + f[3]] + (refs[f[1]] ?? [])
-        rows.append(
-          Finding(
-            name: f[1], group: f[0].isEmpty ? "Standalone" : f[0],
-            detail: f[2] + "  " + f[4] + (refs[f[1]] == nil ? " · Mounts unknown" : ""),
-            links: links))
-      }
-      let usage = try? query(
-        local + ["system", "df", "--format", "{{.Type}}|{{.Size}}|{{.Reclaimable}}"], 30)
-      for item in usage ?? [] {
-        let f = item.components(separatedBy: "|")
-        if f.count == 3 {
-          rows.insert(
-            Finding(
-              name: f[0] + "  ·  " + f[1], group: "Engine",
-              detail: f[0].contains("Volumes")
-                ? "Volumes protected, including unattached data."
-                : "Engine estimate " + f[2] + " reclaimable. Shared layers can overlap."), at: 0)
-        }
-      }
-      return Diagnosis(
-        scope: "OrbStack",
-        note: "Local engine · " + String(list.count)
-          + " containers. Links show references, never permission to remove."
-          + (usage == nil ? " Disk usage unavailable." : ""), rows: rows)
+      let data = try Cleanup.probe(
+        "/usr/bin/curl",
+        [
+          "-q", "--silent", "--show-error", "--fail", "--noproxy", "*", "--max-time", "40",
+          "--unix-socket", home.path + "/.orbstack/run/docker.sock", "http://localhost/system/df",
+        ], timeout: 42)
+      return try engine(data, hostRows: rows)
     } catch {
       return Diagnosis(
         scope: "OrbStack",
@@ -87,6 +46,75 @@ extension Diagnosis {
           "Live inspection unavailable. Check local OrbStack, its context and socket. No engine switched.",
         rows: rows)
     }
+  }
+
+  static func engine(_ data: Data, hostRows: [Finding]) throws -> Diagnosis {
+    typealias Object = [String: Any]
+    guard let payload = try JSONSerialization.jsonObject(with: data) as? Object,
+      payload["Containers"] != nil
+    else { throw Hold("No disk report") }
+    func records(_ key: String) -> [Object] { payload[key] as? [Object] ?? [] }
+    func size(_ value: Any?) -> Double? {
+      guard let bytes = value as? Int64, bytes >= 0 else { return nil }
+      return Double(bytes) / 1e9
+    }
+    var rows = [Finding]()
+    for c in records("Containers") {
+      guard let name = (c["Names"] as? [String])?.first else { continue }
+      let project =
+        (c["Labels"] as? [String: String])?["com.docker.compose.project"] ?? "Standalone"
+      var links = ["image:" + (c["Image"] as? String ?? "unknown")]
+      for m in c["Mounts"] as? [Object] ?? [] {
+        guard let type = m["Type"] as? String,
+          let source = m[type == "volume" ? "Name" : "Source"] as? String
+        else { continue }
+        links.append(type + ":" + source)
+      }
+      let ports = (c["Ports"] as? [Object] ?? []).compactMap {
+        ($0["PublicPort"] as? Int).map { String($0) }
+      }
+      let status =
+        (c["State"] as? String ?? "Unknown")
+        + (ports.isEmpty ? "" : " · ports " + ports.joined(separator: ", "))
+      rows.append(
+        Finding(
+          name: String(name.drop(while: { $0 == "/" })), group: project,
+          detail: status + " · Writable layer only", gbValue: size(c["SizeRw"]), links: links))
+    }
+    for v in records("Volumes") {
+      let usage = v["UsageData"] as? Object
+      let refs = (usage?["RefCount"] as? Int).map { $0 < 0 ? "Unknown" : String($0) } ?? "Unknown"
+      rows.append(
+        Finding(
+          name: v["Name"] as? String ?? "Unnamed", group: "Volume",
+          detail: refs + " references · Protected even when detached.",
+          gbValue: size(usage?["Size"])))
+    }
+    for image in records("Images") {
+      let total = size(image["Size"])
+      let shared = size(image["SharedSize"])
+      var unique: Double?
+      if let total, let shared, total >= shared { unique = total - shared }
+      let tags = image["RepoTags"] as? [String]
+      let id = String((image["Id"] as? String ?? "Untagged").suffix(12))
+      rows.append(
+        Finding(
+          name: tags?.first ?? id, group: "Image",
+          detail: gb(total) + " total · " + gb(shared) + " shared · Only unique layers plotted.",
+          gbValue: unique))
+    }
+    for item in records("BuildCache") where item["Shared"] as? Bool == false {
+      let state = item["InUse"] as? Bool == true ? "In use" : "Unshared"
+      rows.append(
+        Finding(
+          name: String((item["ID"] as? String ?? "Cache").prefix(12)), group: "Build cache",
+          detail: state + " · Shared cache records excluded.", gbValue: size(item["Size"])))
+    }
+    return Diagnosis(
+      scope: "OrbStack",
+      note:
+        "Local engine · Each view has its own scale. Host allocation includes guest data. Sizes are not cleanup estimates.",
+      rows: hostRows + rows.sorted { ($0.gbValue ?? -1) > ($1.gbValue ?? -1) })
   }
 
   static func folders(_ folder: URL, projects: Bool) throws -> Diagnosis {
@@ -113,6 +141,18 @@ extension Diagnosis {
         return !projects || fm.fileExists(atPath: url.appendingPathComponent(".git").path)
       }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     var results = [Finding]()
+    if !projects {
+      for url in entries {
+        var s = stat()
+        guard lstat(url.path, &s) == 0, s.st_dev == baseStat.st_dev, s.st_mode & S_IFMT == S_IFREG
+        else { continue }
+        results.append(
+          Finding(
+            name: url.lastPathComponent, group: "File", detail: url.path,
+            gbValue: Double(s.st_blocks) * 512 / 1e9))
+      }
+      results = Array(results.sorted { ($0.gbValue ?? 0) > ($1.gbValue ?? 0) }.prefix(120))
+    }
     let deadline = ProcessInfo.processInfo.systemUptime + 35
     for url in dirs.prefix(120) {
       if Task.isCancelled { throw CancellationError() }
@@ -144,7 +184,7 @@ extension Diagnosis {
       note: base.path + " · "
         + (projects
           ? "Git metadata, dependencies and common build folders only."
-          : "Immediate directories only.")
+          : "Immediate directories and up to 120 largest files.")
         + " Allocated estimates can share blocks. Unknown includes timeouts and denied access."
         + (dirs.count > 120 ? " First 120 directories only." : ""),
       rows: results.sorted { ($0.gbValue ?? -1) > ($1.gbValue ?? -1) })
