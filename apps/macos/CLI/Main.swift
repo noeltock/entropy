@@ -12,6 +12,8 @@ func bytes(_ gb: Double?) -> Any {
   static let usage = """
     Entropy · local JSON
       entropy scan
+      entropy inspect containers | changes | regrowth
+      entropy inspect projects [folder] | atlas [folder]
       entropy status
       entropy receipts
       entropy list [--protected | --reviewable] [--run RUN]
@@ -76,6 +78,31 @@ func bytes(_ gb: Double?) -> Any {
       return
     }
     if let i = args.firstIndex(of: "--json") { args.remove(at: i) }
+    if args.first == "inspect" {
+      do {
+        let report: Diagnosis
+        switch Array(args.dropFirst()) {
+        case ["containers"]: report = .containers()
+        case ["changes"], ["regrowth"]:
+          report = try .history(
+            Snapshot.read(), growth: args[1] == "regrowth", receipts: Receipt.all())
+        default:
+          guard (2...3).contains(args.count), ["atlas", "projects"].contains(args[1]) else {
+            fail("usage", "See entropy --help.")
+          }
+          let projects = args[1] == "projects"
+          let dir =
+            args.count == 3
+            ? URL(fileURLWithPath: args[2])
+            : home.appendingPathComponent(projects ? "dev" : "Library/Caches")
+          report = try .folders(dir, projects: projects)
+        }
+        emit([
+          "command": "inspect",
+          "diagnosis": try JSONSerialization.jsonObject(with: JSONEncoder().encode(report)),
+        ])
+      } catch { fail("unavailable", error.localizedDescription, 3) }
+    }
     guard let command = args.first,
       ["status", "list", "show", "plan", "scan", "check", "clean", "receipts"].contains(command)
     else {
