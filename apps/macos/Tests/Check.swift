@@ -2,6 +2,35 @@ import Foundation
 
 @main struct Check {
   @MainActor static func main() throws {
+    let history = Snapshot(run: 3, times: [1, 2, 3], values: [
+      "path:cache": [1: 1, 3: 4], "path:build": [1: 6, 2: 5, 3: 1], "path:new": [3: 7]
+    ])
+    let change = try Diagnosis.history(history, growth: false, receipts: [])
+    precondition(change.rows.map(\.gbValue) == [-4])
+    let growth = try Diagnosis.history(history, growth: true, receipts: [])
+    precondition(growth.rows.count == 1 && growth.rows.first?.samples == [1, nil, 4])
+    precondition(growth.rows.first?.gbValue == 3)
+    precondition((try? Diagnosis.history(Snapshot(), growth: true, receipts: [])) == nil)
+    let engine = try Diagnosis.engine(Data(#"""
+      {"Containers":[],"Images":[{"Size":5000000000,"SharedSize":4000000000},
+      {"Size":1000,"SharedSize":-1}],"Volumes":[{"Name":"data","UsageData":{"Size":2000000000,"RefCount":0}}],
+      "BuildCache":[{"Shared":true,"Size":2000000000}]}
+      """#.utf8), hostRows: [])
+    precondition(engine.rows.map(\.gbValue) == [2,1,nil])
+    #if ENTROPY_FIXTURE
+    let demo = home.appendingPathComponent("demo")
+    let fixtureManager = FileManager.default
+    for name in [".git","build"] {
+      try fixtureManager.createDirectory(at: demo.appendingPathComponent(name), withIntermediateDirectories:true)
+    }
+    try Data("abc".utf8).write(to:demo.appendingPathComponent("sample"))
+    try fixtureManager.createSymbolicLink(at:demo.appendingPathComponent("alias"),withDestinationURL:home)
+    let atlas = try Diagnosis.folders(demo,projects:false)
+    precondition(Set(atlas.rows.map(\.name)) == [".git","build","sample"])
+    let project = try Diagnosis.folders(demo,projects:true)
+    precondition(project.rows.count == 2 && project.rows.allSatisfy { $0.gbValue != nil })
+    precondition((try? Diagnosis.folders(home.deletingLastPathComponent(),projects:false)) == nil)
+    #endif
     let m = Store()
     m.load()
     precondition(m.problem.isEmpty, m.problem)
