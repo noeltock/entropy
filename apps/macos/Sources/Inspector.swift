@@ -108,6 +108,7 @@ struct DiagnosticPlot: View {
   var open: (Finding) -> Void = { _ in }
   @Local var focus: Int?
   @Local var link = ""
+  @AppStorage("projectLayout") var projectLayout = "Strata"
   @AppStorage("diagnosticCompact") var compact = false
   @Local var resource = "Containers"
   func kind(_ r: Finding) -> String { r.links.isEmpty ? r.group : "Containers" }
@@ -186,6 +187,7 @@ struct DiagnosticPlot: View {
           }
           if !measured.isEmpty {
             let total = measured.reduce(0.0) { $0 + (report.rows[$1].gbValue ?? 0) }
+            let grouped = page == .footprint || (page == .orb && active == "Containers")
             HStack {
               Text(gb(total)).font(.title2.monospacedDigit().weight(.medium))
               Text(
@@ -194,14 +196,28 @@ struct DiagnosticPlot: View {
                   : page == .orb && active == "Containers" ? "writable layers" : "measured"
               ).foregroundStyle(.secondary)
               Spacer()
-              Text("Share of total").font(.callout.monospaced())
-              Picker("Layout", selection: $compact) {
-                Text("Map").tag(false)
-                Text("Strip").tag(true)
-              }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                .foregroundStyle(.secondary)
+              if grouped {
+                Picker("Layout", selection: $projectLayout) {
+                  ForEach(["Strata", "Map", "Strip"], id: \.self) { Text($0).tag($0) }
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+              } else {
+                Text("Share of total").font(.callout.monospaced()).foregroundStyle(.secondary)
+                Picker("Layout", selection: $compact) {
+                  Text("Map").tag(false)
+                  Text("Strip").tag(true)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+              }
             }
-            atlas(measured, pick, total)
+            if grouped && projectLayout == "Strata" {
+              Text(
+                page == .orb
+                  ? "Width by Compose project · Area by writable layer"
+                  : "Width by project · Area by folder"
+              ).font(.callout.monospaced()).foregroundStyle(.secondary)
+              Strata(rows: report.rows, ids: measured, selected: pick, total: total) { focus = $0 }
+            } else {
+              atlas(measured, pick, total, strip: grouped ? projectLayout == "Strip" : compact)
+            }
           }
         }
         if page == .orb && !r.links.isEmpty {
@@ -277,7 +293,8 @@ struct DiagnosticPlot: View {
               }.padding(.horizontal, 12).frame(height: page == .changes || page == .atlas ? 36 : 49)
                 .contentShape(Rectangle())
             }.buttonStyle(.plain).background(
-              pick == i ? purple.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9)).focusEdge(pick == i)
+              pick == i ? purple.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9)
+            ).focusEdge(pick == i)
           }
         }
       } else {
@@ -379,8 +396,8 @@ struct DiagnosticPlot: View {
       }
     }.fixedSize(horizontal: false, vertical: true)
   }
-  func layout(_ data: [Row], _ size: CGSize, _ total: Double) -> [Tile] {
-    if !compact { return partition(data, CGRect(origin: .zero, size: size)) }
+  func layout(_ data: [Row], _ size: CGSize, _ total: Double, strip: Bool) -> [Tile] {
+    if !strip { return partition(data, CGRect(origin: .zero, size: size)) }
     var x: CGFloat = 0
     return data.map { row in
       let width = size.width * (row.size ?? 0) / total
@@ -388,7 +405,7 @@ struct DiagnosticPlot: View {
       return Tile(row: row, rect: CGRect(x: x, y: 0, width: width, height: size.height))
     }
   }
-  func atlas(_ list: [Int], _ selected: Int, _ total: Double) -> some View {
+  func atlas(_ list: [Int], _ selected: Int, _ total: Double, strip: Bool) -> some View {
     let data = list.map { i in
       Row(
         id: String(i), ref: "-", key: "",
@@ -399,7 +416,7 @@ struct DiagnosticPlot: View {
         paths: [], held: true, rank: nil, bound: nil)
     }
     return GeometryReader { g in
-      ForEach(layout(data, g.size, total)) { tile in
+      ForEach(layout(data, g.size, total, strip: strip)) { tile in
         let i = Int(tile.id) ?? 0
         let color = purple
         Button {
@@ -409,7 +426,9 @@ struct DiagnosticPlot: View {
             Rectangle().fill(
               color.opacity(selected == i ? 0.49 : 0.16 + 0.16 * sqrt((tile.row.size ?? 0) / total))
             )
-            .overlay { if selected == i { Rectangle().strokeBorder(Neon.selection, lineWidth: 1.5) } }
+            .overlay {
+              if selected == i { Rectangle().strokeBorder(Neon.selection, lineWidth: 1.5) }
+            }
             if tile.rect.width > 74 && tile.rect.height > 44 {
               VStack(alignment: .leading) {
                 Text(tile.row.title).lineLimit(1)
@@ -427,6 +446,109 @@ struct DiagnosticPlot: View {
         }.buttonStyle(.plain).position(x: tile.rect.midX, y: tile.rect.midY).help(
           tile.row.title + " · " + gb(tile.row.size))
       }
-    }.frame(height: data.isEmpty ? 0 : compact ? 30 : 248)
+    }.frame(height: data.isEmpty ? 0 : strip ? 30 : 248)
+  }
+}
+
+struct Strata: View {
+  let rows: [Finding], ids: [Int], selected: Int, total: Double
+  let choose: (Int) -> Void
+  @Local var hover: Int?
+
+  var body: some View {
+    let groups = StrataColumn.grouped(rows, ids: ids)
+    let target = hover.flatMap { ids.contains($0) ? $0 : nil } ?? selected
+    VStack(alignment: .leading, spacing: 12) {
+      GeometryReader { ruler in
+        HStack(spacing: 0) {
+          ForEach(groups.indices, id: \.self) { i in
+            let group = groups[i]
+            let key = String(format: "%02d", i + 1)
+            Color.clear.overlay(alignment: .leading) {
+              ViewThatFits(in: .horizontal) {
+                Text(key + "  " + group.name).fixedSize()
+                Text(key).fixedSize()
+                Color.clear
+              }.font(.callout.monospaced()).foregroundStyle(Neon.series[i]).padding(.horizontal, 4)
+            }.frame(width: ruler.size.width * group.amount / total).clipped()
+          }
+        }
+      }.frame(height: 15)
+      GeometryReader { geo in
+        let cells = StrataColumn.layout(groups, rows: rows, size: geo.size)
+        ZStack(alignment: .topLeading) {
+          ForEach(cells, id: \.index) { cell in
+            tile(cell, active: target == cell.index)
+              .position(x: cell.rect.midX, y: cell.rect.midY)
+          }
+        }.frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading).clipped()
+      }.frame(height: 252)
+      HStack(spacing: 10) {
+        ForEach(groups.indices, id: \.self) { i in
+          let group = groups[i]
+          Button {
+            if let id = group.items.max(by: { (rows[$0].gbValue ?? 0) < (rows[$1].gbValue ?? 0) }) {
+              choose(id)
+            }
+          } label: {
+            VStack(alignment: .leading, spacing: 4) {
+              Text(String(format: "%02d ", i + 1) + group.name).font(.callout.monospaced())
+                .foregroundStyle(Neon.series[i])
+                .lineLimit(1).truncationMode(.middle)
+              Text(gb(group.amount)).font(.headline.monospacedDigit())
+              Text((group.amount / total).formatted(.percent.precision(.fractionLength(1)))).font(
+                .caption.monospaced()
+              ).foregroundStyle(.secondary)
+            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+          }.buttonStyle(.plain).help(group.name + " · Show largest item")
+        }
+      }
+      HStack {
+        Text(rows[target].group + "  /  " + rows[target].name).lineLimit(1).truncationMode(.middle)
+        Spacer()
+        if let value = rows[target].gbValue {
+          Text(
+            gb(value) + "  ·  " + (value / total).formatted(.percent.precision(.fractionLength(1)))
+          ).fixedSize()
+        }
+      }.font(.callout.monospaced()).foregroundStyle(.secondary)
+    }
+  }
+
+  func tile(_ cell: StrataColumn.Cell, active: Bool) -> some View {
+    let r = rows[cell.index]
+    let w = cell.rect.width
+    let h = cell.rect.height
+    let color = Neon.series[cell.column]
+    return Button {
+      choose(cell.index)
+    } label: {
+      ZStack(alignment: .topLeading) {
+        Rectangle().fill(color.opacity(active ? 0.42 : 0.32 - Double(cell.rank % 3) * 0.075))
+        if w > 90 && h > 44 {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(r.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+            Text(gb(r.gbValue)).monospacedDigit()
+          }.padding(.horizontal, 8).padding(.top, 6)
+        } else if w > 29 && h > 19 {
+          HStack(spacing: 3) {
+            if w > 137 || (w > 96 && r.name.count < 6) {
+              Text(r.name).lineLimit(1)
+              Spacer(minLength: 0)
+            }
+            Text(gb(r.gbValue)).font(w < 46 ? .caption2 : .callout).monospacedDigit().lineLimit(1)
+              .minimumScaleFactor(0.7)
+          }.padding(.horizontal, w < 46 ? 1 : 4).frame(width: w, height: h)
+        }
+      }.font(.callout).frame(width: w, height: h, alignment: .topLeading).clipped()
+        .overlay {
+          Rectangle().strokeBorder(
+            active ? Neon.selection : Neon.base, lineWidth: active ? 1.6 : 0.7)
+        }
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).accessibilityLabel(r.group + " / " + r.name + " · " + gb(r.gbValue))
+      .help(r.group + " / " + r.name + " · " + gb(r.gbValue))
+      .onHover { over in if over { hover = cell.index } else if hover == cell.index { hover = nil }
+      }
   }
 }
