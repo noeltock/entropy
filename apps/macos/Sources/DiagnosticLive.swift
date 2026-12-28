@@ -44,7 +44,7 @@ extension Diagnosis {
         : try query(
           local + [
             "container", "inspect", "--format",
-            #"{{.Name}}|{{range .Mounts}}{{.Type}}:{{if .Name}}{{.Name}}{{else}}{{.Destination}}{{end}}|{{end}}"#,
+            #"{{.Name}}|{{range .Mounts}}{{.Type}}:{{if .Name}}{{.Name}}{{else}}{{.Source}}{{end}}|{{end}}"#,
             "--",
           ] + Array(names.prefix(250)))
       var refs = [String: [String]]()
@@ -95,12 +95,23 @@ extension Diagnosis {
     guard base.resolvingSymlinksInPath().path == base.path,
       base.path == home.path || base.path.hasPrefix(home.path + "/")
     else { throw Hold("Choose a local folder in your home directory.") }
+    var vol = statfs()
+    guard statfs(base.path, &vol) == 0, vol.f_flags & UInt32(MNT_LOCAL) != 0 else {
+      throw Hold("Only local folders are supported.")
+    }
     let entries = try fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)
-    let dirs = entries.filter { url in
-      var s = stat()
-      guard lstat(url.path, &s) == 0, s.st_mode & S_IFMT == S_IFDIR else { return false }
-      return !projects || fm.fileExists(atPath: url.appendingPathComponent(".git").path)
-    }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    let single = projects && fm.fileExists(atPath: base.appendingPathComponent(".git").path)
+    var baseStat = stat()
+    guard lstat(base.path, &baseStat) == 0 else { throw Hold("Folder unavailable.") }
+    let dirs =
+      single
+      ? [base]
+      : entries.filter { url in
+        var s = stat()
+        guard lstat(url.path, &s) == 0, s.st_dev == baseStat.st_dev, s.st_mode & S_IFMT == S_IFDIR
+        else { return false }
+        return !projects || fm.fileExists(atPath: url.appendingPathComponent(".git").path)
+      }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     var results = [Finding]()
     let deadline = ProcessInfo.processInfo.systemUptime + 35
     for url in dirs.prefix(120) {
@@ -115,6 +126,7 @@ extension Diagnosis {
         var s = stat()
         var amount: Double?
         if ProcessInfo.processInfo.systemUptime < deadline, lstat(target.path, &s) == 0,
+          s.st_dev == baseStat.st_dev,
           s.st_mode & S_IFMT == S_IFDIR,
           let data = try? Cleanup.probe("/usr/bin/du", ["-skx", target.path], timeout: 5),
           let value = Double(String(decoding: data, as: UTF8.self).components(separatedBy: "\t")[0])

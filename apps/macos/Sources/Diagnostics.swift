@@ -10,6 +10,17 @@ struct Diagnosis: Codable {
   let scope: String, note: String
   var rows: [Finding]
   var dates: [Int] = []
+  struct Machine: Decodable {
+    struct Stats: Decodable { let disk_free_kb: Double }
+    let host: String, ts: Int, machine: Stats
+  }
+  static func free(_ t: Int, host: String) -> Double? {
+    guard let data = try? Data(contentsOf: root.appendingPathComponent("runs/\(t).json")),
+      let r = try? JSONDecoder().decode(Machine.self, from: data), r.ts == t, r.host == host,
+      r.machine.disk_free_kb >= 0
+    else { return nil }
+    return r.machine.disk_free_kb * 1024 / 1e9
+  }
   static func history(_ scan: Snapshot, growth: Bool, since: Int? = nil, receipts: [Receipt]) throws
     -> Diagnosis
   {
@@ -33,7 +44,7 @@ struct Diagnosis: Codable {
         let pairs = zip(dates, samples).compactMap { t, v in v.map { (t, $0) } }
         guard let low = pairs.min(by: { $0.1 < $1.1 }), pairs.count > 1 else { continue }
         let gain = last - low.1
-        if let r = receipt {
+        if let r = receipt, last > 0 {
           rows.append(
             Finding(
               name: name, group: "After Trash",
@@ -58,11 +69,17 @@ struct Diagnosis: Codable {
         }
       }
     }
+    var summary = "Free-space comparison unavailable."
+    if !growth, let before = free(start, host: scan.host), let after = scan.free {
+      summary =
+        "Free disk  " + gb(before) + " → " + gb(after) + "   (" + delta(after - before) + ")"
+    }
     return Diagnosis(
       scope: growth ? "Regrowth" : "Disk changes",
       note: growth
         ? "Up to 28 scans. Each row has its own scale. Gaps mean missing observations."
-        : "Matching paths only. Sizes can overlap and do not explain every change in free space.",
+        : summary
+          + "   Matching paths only. Sizes can overlap and do not explain every change in free space.",
       rows: rows.sorted { abs($0.gbValue ?? 0) > abs($1.gbValue ?? 0) },
       dates: growth ? dates : [start, scan.run])
   }
