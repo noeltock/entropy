@@ -1,17 +1,30 @@
-# Entropy
+# Entropy for Mac
+
+**[Download Entropy for macOS](https://github.com/noeltock/entropy/releases/download/v0.4/Entropy-0.4-universal.dmg)** · macOS 26 or later · Apple silicon and Intel
+
+Entropy is a Mac disk usage analyser and cache cleanup tool for developers using Claude Code, Codex and other coding agents. It shows which projects grew, which dev servers are still running and how much space Docker is using in OrbStack.
 
 ![Entropy for macOS showing storage growth over 24 scans and two package caches ready for review](docs/entropy.png)
 
 *The preview uses fictional data and simplified window controls.*
 
-Coding agents leave behind package caches, browser downloads, worktrees and long-running processes. Entropy shows what grew between scans, what might still be in use and what it would cost to rebuild.
+## Install Entropy on macOS
 
-## Install the Mac app and CLI
+Open the downloaded DMG, drag **Entropy** to **Applications** and open the app. The download is signed and notarised. You don’t need Xcode.
+
+The CLI is bundled with the app. To use the examples below, add its directory to your current shell session.
+
+```sh
+export PATH="/Applications/Entropy.app/Contents/Helpers:$PATH"
+entropy --help
+```
+
+## Build the Mac app and CLI from source
 
 Build locally with macOS 26 and Xcode 26. The build signs the app locally for this Mac.
 
 ```sh
-git clone https://github.com/noeltock/entropy.git
+git clone --branch v0.4 https://github.com/noeltock/entropy.git
 cd entropy
 make install
 make install-check
@@ -20,7 +33,7 @@ open ~/Applications/Entropy.app
 
 The command lives at `~/.local/bin/entropy`. Add `~/.local/bin` to your shell’s PATH if needed. The app and CLI share a scanner and local receipts. Installing them leaves your agent skills alone.
 
-## Review a scan
+## Which caches can I safely move to Trash?
 
 Choose **Scan Mac**. Select a source in the chart to isolate it, or click a point to compare scans. In **Worktrees**, measure private storage before estimating how much space a checkout occupies on its own.
 
@@ -30,7 +43,9 @@ The app and CLI support eligible npm, pip, Yarn, Bun and CocoaPods caches. Other
 
 **Trash still uses disk space.** Receipts show the original location, the Trash destination when available and observed free space. Restore an item from Trash if needed. Entropy never empties Trash.
 
-## Inspect disk usage
+## What’s taking up disk space on my Mac?
+
+In **Projects**, Strata gives each checkout a column. The wider it is, the more space its measured folders occupy. Hover over a block for the folder name and size. In **OrbStack**, the same view groups Docker containers by Compose project.
 
 The app and CLI share five read-only diagnostics. Each command emits JSON. Reports can include local paths, project names and mount sources. Keep them private.
 
@@ -73,7 +88,7 @@ entropy receipts
 
 `clean` accepts one eligible row from the latest scan, less than 24 hours old. There is no unattended approval flag. If evidence is stale or uncertain, scan again and review the new row.
 
-## Install the standalone skill
+## Install the standalone skill for Claude Code or Codex
 
 ![An example agent session showing the /entropy skill and a user picking two package caches](docs/terminal.png)
 
