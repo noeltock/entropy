@@ -26,6 +26,15 @@ struct Inspector: View {
           }.fixedSize()
         }
         if disk {
+          if page == .atlas && base.path != home.path {
+            Button {
+              folder = base.deletingLastPathComponent()
+              filter = ""
+              refresh += 1
+            } label: {
+              Image(systemName: "arrow.up")
+            }.help("Parent folder")
+          }
           Button("Choose folder…") {
             let p = NSOpenPanel()
             p.canChooseDirectories = true
@@ -98,7 +107,10 @@ struct DiagnosticPlot: View {
   var open: (String) -> Void = { _ in }
   @Local var focus: Int?
   @Local var link = ""
-  let colors = [purple, jade, sky, amber, orchid]
+  @Local var byName = false
+  func linkColor(_ key: String) -> Color {
+    key.hasPrefix("volume:") ? amber : key.hasPrefix("bind:") ? sky : purple
+  }
   var ids: [Int] {
     report.rows.indices.filter { i in
       let r = report.rows[i]
@@ -109,13 +121,26 @@ struct DiagnosticPlot: View {
     }
   }
   var body: some View {
-    let list = ids
-    let maxSize = list.map { abs(report.rows[$0].gbValue ?? 0) }.max() ?? 1
-    let pick = focus.flatMap { list.contains($0) ? $0 : nil } ?? list.first
+    let list =
+      byName
+      ? ids.sorted {
+        report.rows[$0].name.localizedStandardCompare(report.rows[$1].name) == .orderedAscending
+      } : ids
+    let maxSize =
+      page == .regrowth
+      ? (list.flatMap { report.rows[$0].samples.compactMap { $0 } }.max() ?? 1)
+      : (list.map { abs(report.rows[$0].gbValue ?? 0) }.max() ?? 1)
+    let pick =
+      focus.flatMap { list.contains($0) ? $0 : nil }
+      ?? (page == .orb ? list.first(where: { !report.rows[$0].links.isEmpty }) : nil) ?? list.first
     VStack(alignment: .leading, spacing: 14) {
       Text(report.note).foregroundStyle(.secondary).textSelection(.enabled)
       HStack {
         Text("\(list.count) results").fontWeight(.semibold)
+        Picker("Sort", selection: $byName) {
+          Text(page == .orb ? "Engine" : "Magnitude").tag(false)
+          Text("Name").tag(true)
+        }.labelsHidden().pickerStyle(.segmented).fixedSize()
         Spacer()
         if !link.isEmpty {
           Button("All resources") {
@@ -130,13 +155,29 @@ struct DiagnosticPlot: View {
       }
       if let pick {
         let r = report.rows[pick]
-        if page == .atlas { atlas(list) }
-        if page == .orb && !r.links.isEmpty { connections(r) }
+        if page == .atlas {
+          Text("Largest 32 measured directories · area by allocation").font(.caption)
+            .foregroundStyle(.secondary)
+          atlas(list.sorted { (report.rows[$0].gbValue ?? 0) > (report.rows[$1].gbValue ?? 0) })
+        }
+        if page == .orb && !r.links.isEmpty {
+          connections(r)
+          Text(
+            "Choose an image or mount to see matching containers. Volume contents stay protected."
+          ).font(.callout).foregroundStyle(.secondary)
+        }
         VStack(alignment: .leading, spacing: 6) {
           HStack {
             Text(r.name).font(.headline).lineLimit(2)
             Spacer()
             Text(r.group).foregroundStyle(Neon.highlight).font(.callout.monospaced())
+          }
+          if page == .footprint {
+            let items = report.rows.filter { $0.group == r.group }
+            let measured = items.compactMap { $0.gbValue }
+            Text(
+              "\(r.group)  ·  \(gb(measured.reduce(0,+))) across \(measured.count) of \(items.count) folders measured"
+            ).font(.callout.monospaced())
           }
           Text(r.detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
           if page == .atlas || page == .footprint {
@@ -144,6 +185,22 @@ struct DiagnosticPlot: View {
               .buttonStyle(.link)
           }
         }.padding(14).background(.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+        HStack(spacing: 12) {
+          Text(page == .orb ? "Resource" : "Source").frame(width: 210, alignment: .leading)
+          Text(
+            page == .orb
+              ? "Reference or estimate"
+              : page == .changes
+                ? "← Shrank      ·      Grew →"
+                : page == .regrowth
+                  ? "Low ○    Latest ●     0 – " + gb(maxSize) : "0 – " + gb(maxSize)
+          ).frame(maxWidth: .infinity, alignment: page == .changes ? .center : .leading)
+          Text(
+            page == .regrowth
+              ? "Increase" : page == .changes ? "Change" : page == .orb ? "Scope" : "Allocated"
+          ).frame(width: 110, alignment: .trailing)
+        }.font(.caption.monospaced()).foregroundStyle(.secondary).padding(.horizontal, 12)
+        Divider()
         LazyVStack(spacing: 2) {
           ForEach(list, id: \.self) { i in
             let row = report.rows[i]
@@ -153,13 +210,17 @@ struct DiagnosticPlot: View {
               HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                   Text(row.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                  Text(row.group).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(
-                    1)
+                  if page == .footprint || page == .orb || page == .regrowth {
+                    Text(row.group).font(.caption.monospaced()).foregroundStyle(.secondary)
+                      .lineLimit(
+                        1)
+                  }
                 }.frame(width: 210, alignment: .leading)
                 chart(row, maxSize, i)
                 Text(metric(row)).font(.callout.monospaced()).frame(
                   width: 110, alignment: .trailing)
-              }.padding(.horizontal, 12).frame(height: 49).contentShape(Rectangle())
+              }.padding(.horizontal, 12).frame(height: page == .changes || page == .atlas ? 36 : 49)
+                .contentShape(Rectangle())
             }.buttonStyle(.plain).background(
               pick == i ? purple.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 9))
           }
@@ -173,10 +234,11 @@ struct DiagnosticPlot: View {
   }
   func metric(_ r: Finding) -> String {
     if page == .orb && r.gbValue == nil {
-      return r.links.isEmpty ? "Summary" : "\(r.links.count) links"
+      return r.links.isEmpty
+        ? "Engine" : String(r.detail.split(separator: " ").first ?? "Container")
     }
     if page == .changes, let n = r.gbValue { return delta(n) }
-    return gb(r.gbValue, digits: 2)
+    return gb(r.gbValue)
   }
   @ViewBuilder func chart(_ row: Finding, _ peak: Double, _ i: Int) -> some View {
     if page == .orb {
@@ -184,19 +246,32 @@ struct DiagnosticPlot: View {
         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
     } else {
       Canvas { ctx, s in
-        let c = colors[i % colors.count]
+        let c = purple
         if page == .regrowth {
-          let w = s.width / CGFloat(max(1, row.samples.count))
-          let top = max(0.001, row.samples.compactMap { $0 }.max() ?? 0)
+          let top = max(0.001, peak)
+          let step = (s.width - 10) / CGFloat(max(1, row.samples.count - 1))
+          var previous: CGPoint?
+          let low = row.samples.compactMap { $0 }.min()
           for (j, n) in row.samples.enumerated() {
-            let p = Path(
-              roundedRect: CGRect(x: CGFloat(j) * w, y: 0, width: max(1, w - 2), height: s.height),
-              cornerRadius: 2)
-            if let n {
-              ctx.fill(p, with: .color(c.opacity(0.12 + 0.83 * n / top)))
-            } else {
-              ctx.stroke(p, with: .color(.secondary.opacity(0.3)))
+            guard let n else {
+              previous = nil
+              continue
             }
+            let pt = CGPoint(x: 5 + CGFloat(j) * step, y: s.height - 4 - (s.height - 8) * n / top)
+            if let prior = previous {
+              var path = Path()
+              path.move(to: prior)
+              path.addLine(to: pt)
+              ctx.stroke(path, with: .color(c), lineWidth: 1.5)
+            }
+            let latest = j == row.samples.count - 1
+            let radius: CGFloat = latest || n == low ? 3 : 1
+            let mark = Path(
+              ellipseIn: CGRect(
+                x: pt.x - radius, y: pt.y - radius, width: 2 * radius, height: 2 * radius))
+            ctx.fill(mark, with: .color(latest ? jade : n == low ? Neon.base : c))
+            if n == low && !latest { ctx.stroke(mark, with: .color(c)) }
+            previous = pt
           }
         } else if let v = row.gbValue {
           let half = page == .changes
@@ -207,10 +282,10 @@ struct DiagnosticPlot: View {
           }
           ctx.fill(
             Path(
-              roundedRect: CGRect(x: half ? (v < 0 ? w - a : w) : 0, y: 6, width: a, height: 10),
+              roundedRect: CGRect(x: half ? (v < 0 ? w - a : w) : 0, y: 8, width: a, height: 6),
               cornerRadius: 3), with: .color(half ? (v < 0 ? jade : amber) : c))
         }
-      }.frame(height: 22)
+      }.frame(height: page == .regrowth ? 36 : 22)
     }
   }
   func connections(_ row: Finding) -> some View {
@@ -227,7 +302,7 @@ struct DiagnosticPlot: View {
           p.addCurve(
             to: CGPoint(x: s.width, y: y), control1: CGPoint(x: s.width * 0.55, y: s.height / 2),
             control2: CGPoint(x: s.width * 0.45, y: y))
-          ctx.stroke(p, with: .color(colors[i % colors.count].opacity(0.8)), lineWidth: 1.5)
+          ctx.stroke(p, with: .color(linkColor(row.links[i]).opacity(0.8)), lineWidth: 1.5)
         }
       }.frame(width: 110)
       VStack(spacing: 0) {
@@ -237,14 +312,14 @@ struct DiagnosticPlot: View {
             link = key
           } label: {
             HStack {
-              Circle().fill(colors[i % colors.count]).frame(width: 7, height: 7)
+              Circle().fill(linkColor(key)).frame(width: 7, height: 7)
               Text(key).lineLimit(1).truncationMode(.middle)
               Spacer()
-              Text("\(count) attached").foregroundStyle(.secondary)
+              Text(count == 1 ? "1 container" : "\(count) containers").foregroundStyle(.secondary)
             }.font(.callout.monospaced()).padding(.horizontal, 10).frame(height: 32).background(
               .white.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
           }
-          .buttonStyle(.plain).help(key).frame(height: 39).disabled(key.hasPrefix("bind:"))
+          .buttonStyle(.plain).help(key).frame(height: 39)
         }
       }
     }.fixedSize(horizontal: false, vertical: true)
@@ -259,7 +334,7 @@ struct DiagnosticPlot: View {
     return GeometryReader { g in
       ForEach(partition(data, CGRect(origin: .zero, size: g.size))) { tile in
         let i = Int(tile.id) ?? 0
-        let color = colors[i % colors.count]
+        let color = purple
         Button {
           focus = i
         } label: {

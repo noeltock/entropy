@@ -47,14 +47,14 @@ struct Diagnosis: Codable {
         if let r = receipt, last > 0 {
           rows.append(
             Finding(
-              name: name, group: "After Trash",
+              name: name, group: "Seen after Trash · current size",
               detail: "Folder seen again after the move on "
                 + dateText(Int(r.time.timeIntervalSince1970))
                 + ". It may have been restored or rebuilt.", gbValue: last, samples: samples))
         } else if gain > 0.001 {
           rows.append(
             Finding(
-              name: name, group: "Above low",
+              name: name, group: "From observed low",
               detail: "Lowest observation " + gb(low.1) + " on " + dateText(low.0) + ". Now "
                 + gb(last) + ". No confirmed cleanup in this interval.", gbValue: gain,
               samples: samples))
@@ -77,7 +77,7 @@ struct Diagnosis: Codable {
     return Diagnosis(
       scope: growth ? "Regrowth" : "Disk changes",
       note: growth
-        ? "Up to 28 scans. Each row has its own scale. Gaps mean missing observations."
+        ? "Up to 28 scans. One scale across visible paths. Gaps mean missing observations."
         : summary
           + "   Matching paths only. Sizes can overlap and do not explain every change in free space.",
       rows: rows.sorted { abs($0.gbValue ?? 0) > abs($1.gbValue ?? 0) },
