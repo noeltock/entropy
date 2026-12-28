@@ -30,6 +30,22 @@ The app and CLI support eligible npm, pip, Yarn, Bun and CocoaPods caches. Other
 
 **Trash still uses disk space.** Receipts show the original location, the Trash destination when available and observed free space. Restore an item from Trash if needed. Entropy never empties Trash.
 
+## Inspect disk usage
+
+The app and CLI share five read-only diagnostics. Each command emits JSON. Reports can include local paths, project names and mount sources. Keep them private.
+
+| View | Command | What it measures |
+| --- | --- | --- |
+| OrbStack | `entropy inspect containers` | Local container writable layers, volume usage, unique image bytes and unshared build cache. The Mac virtual disk includes guest data. Never add it to guest totals. |
+| Disk changes | `entropy inspect changes` | Signed differences for paths measured in both of the last two scans. Choose an older baseline in the app. |
+| Projects | `entropy inspect projects ~/dev` | Git metadata, dependencies and common build folders at the root of each checkout. |
+| Regrowth | `entropy inspect regrowth` | Increase above the observed low over up to 28 scans. A confirmed Trash receipt switches the row to current size. A restore can also explain its return. |
+| Storage atlas | `entropy inspect atlas ~/Downloads` | Allocated blocks for immediate files and directory trees. Select a tile to explore a directory or reveal a file. |
+
+Tile area represents each item's share of the visible measured total. Bars compare against the largest visible item. Unknown values have no area. A large allocation alone says nothing about whether it is safe to remove.
+
+Folder inspection stays on local storage under your home directory. It checks up to 120 directories in name order and Atlas includes up to 120 largest regular files. Directories have a five-second measurement timeout within a 35-second scheduling budget. Shared filesystem blocks can appear more than once. OrbStack inspection requires its local context and socket. It never switches engines or prunes resources.
+
 ## Use the CLI from an agent
 
 ```sh
