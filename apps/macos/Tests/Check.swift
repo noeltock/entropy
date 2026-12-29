@@ -102,6 +102,10 @@ import Foundation
         reason: "", detail: "", cost: "", prevent: "", returned: "", paths: ["sample"],
         held: false, rank: nil, bound: nil)
     }
+    precondition(elapsed(100,now:604900)=="7d ago" && elapsed(101,now:100)==nil)
+    var subset=trees
+    subset[1].includedIn = subset[0].key
+    precondition(StorageGroup.groups(subset).first?.size == 12.5)
     let rect = CGRect(x: 0, y: 0, width: 830, height: 320)
     let tiles = partition(trees, rect)
     precondition(tiles.count == trees.count)

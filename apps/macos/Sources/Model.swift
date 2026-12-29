@@ -44,6 +44,8 @@ struct Row: Identifiable {
   let id: String, ref: String, key: String, title: String, category: String, owner: String,
     size: Double?, reason: String, detail: String, cost: String, prevent: String, returned: String,
     paths: [String], held: Bool, rank: Int?, bound: Double?
+  var modifiedAt: Int? = nil
+  var includedIn: String? = nil
   var runtime: Bool { ["proc:", "launch:", "listen:"].contains(where: key.hasPrefix) }
   var tree: Bool { key.hasPrefix("wt:") }
   var protectedPath: Bool {
@@ -207,7 +209,10 @@ struct Snapshot {
           reason: clean(d[2]).isEmpty ? a[4] : d[2], detail: clean(e[2]), cost: clean(a[12]),
           prevent: clean(e[3]), returned: d.count > 7 ? clean(d[7]) : "", paths: paths,
           held: held || d[1] == "held" || dec[k] == nil, rank: rec,
-          bound: rec == nil ? nil : lim * 1024 / 1e9))
+          bound: rec == nil ? nil : lim * 1024 / 1e9,
+          modifiedAt: k.hasPrefix("path:")
+            ? Int(a[7]).flatMap { $0 >= 0 && $0 < run ? run - $0 : nil } : nil,
+          includedIn: d[6] == "-" ? nil : d[6]))
     }
     let grid2 = try table("grid")
     let refs = s.rows.map(\.ref).filter { $0 != "-" }
@@ -439,4 +444,31 @@ func runScanner() throws -> String {
   p.waitUntilExit()
   guard p.terminationStatus == 0 else { throw Hold("Scan did not finish. " + text.prefix(240)) }
   return text
+}
+
+func elapsed(_ timestamp: Int, now: Int = Int(Date().timeIntervalSince1970)) -> String? {
+  guard timestamp > 0, timestamp <= now else { return nil }
+  let seconds = now - timestamp
+  if seconds < 60 { return "now" }
+  if seconds < 3600 { return "\(seconds/60)m ago" }
+  if seconds < 86400 { return "\(seconds/3600)h ago" }
+  return "\(seconds/86400)d ago"
+}
+
+struct StorageGroup: Identifiable {
+  let id: String
+  let rows: [Row]
+  let size: Double?
+  let unknown: Int
+  static func groups(_ rows: [Row]) -> [Self] {
+    let disk = rows.filter { !$0.runtime && !$0.key.hasPrefix("docker:") }
+    let grouped = Dictionary(grouping: disk) { $0.tree ? "Worktrees" : $0.category.capitalized }
+    return grouped.map { name, values in
+      let roots = values.filter { $0.includedIn == nil }
+      let sizes = roots.compactMap(\.size)
+      return Self(
+        id: name, rows: values.sorted { ($0.size ?? -1) > ($1.size ?? -1) },
+        size: sizes.isEmpty ? nil : sizes.reduce(0, +), unknown: roots.count - sizes.count)
+    }.sorted { ($0.size ?? -1) > ($1.size ?? -1) }
+  }
 }

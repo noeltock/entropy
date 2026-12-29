@@ -1,20 +1,22 @@
 import Foundation
 
 extension Diagnosis {
-  static func containers() -> Diagnosis {
-    var rows = [Finding]()
+  static func virtualDisk() -> Finding? {
     let image = home.appendingPathComponent(
       "Library/Group Containers/HUAQ24HBR6.dev.orbstack/data/data.img")
     var st = stat()
     if [image.appendingPathExtension("raw"), image].contains(where: {
       lstat($0.path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG
     }) {
-      rows.append(
-        Finding(
-          name: "OrbStack virtual disk", group: "On Mac",
-          detail: "Allocated blocks. Includes guest data. Never add this to engine estimates.",
-          gbValue: Double(st.st_blocks) * 512 / 1e9))
+      return Finding(
+        name: "OrbStack virtual disk", group: "On Mac",
+        detail: "Allocated blocks. Includes guest data. Never add this to engine estimates.",
+        gbValue: Double(st.st_blocks) * 512 / 1e9)
     }
+    return nil
+  }
+  static func containers() -> Diagnosis {
+    let rows = [virtualDisk()].compactMap { $0 }
     let docker = "/Applications/OrbStack.app/Contents/MacOS/xbin/docker"
     func query(_ args: [String], _ timeout: Double = 6) throws -> [String] {
       String(decoding: try Cleanup.probe(docker, args, timeout: timeout), as: UTF8.self).split(
@@ -115,12 +117,19 @@ extension Diagnosis {
           detail: "Engine layer total minus known unique bytes. Counted once across images.",
           gbValue: layers - uniqueTotal))
     }
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let plain = ISO8601DateFormatter()
     for item in records("BuildCache") where item["Shared"] as? Bool == false {
+      let last = (item["LastUsedAt"] as? String).flatMap {
+        fractional.date(from: $0) ?? plain.date(from: $0)
+      }
       let state = item["InUse"] as? Bool == true ? "In use" : "Unshared"
       rows.append(
         Finding(
           name: String((item["ID"] as? String ?? "Cache").prefix(12)), group: "Build cache",
-          detail: state + " · Shared cache records excluded.", gbValue: size(item["Size"])))
+          detail: state + " · Shared cache records excluded.", gbValue: size(item["Size"]),
+          lastUsedAt: last.map { Int($0.timeIntervalSince1970) }))
     }
     return Diagnosis(
       scope: "OrbStack",
@@ -164,7 +173,7 @@ extension Diagnosis {
         results.append(
           Finding(
             name: url.lastPathComponent, group: "File", detail: url.path,
-            gbValue: Double(s.st_blocks) * 512 / 1e9))
+            gbValue: Double(s.st_blocks) * 512 / 1e9, modifiedAt: Int(s.st_mtimespec.tv_sec)))
       }
       results = Array(results.sorted { ($0.gbValue ?? 0) > ($1.gbValue ?? 0) }.prefix(120))
     }
@@ -191,7 +200,8 @@ extension Diagnosis {
         results.append(
           Finding(
             name: target.lastPathComponent, group: projects ? project : "Directory",
-            detail: target.path, gbValue: amount))
+            detail: target.path, gbValue: amount,
+            modifiedAt: s.st_mtimespec.tv_sec > 0 ? Int(s.st_mtimespec.tv_sec) : nil))
       }
     }
     return Diagnosis(

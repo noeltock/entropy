@@ -5,6 +5,13 @@ struct Finding: Codable {
   var gbValue: Double? = nil
   var samples: [Double?] = []
   var links: [String] = []
+  var modifiedAt: Int? = nil
+  var lastUsedAt: Int? = nil
+  var recency: String? {
+    if let lastUsedAt, let age = elapsed(lastUsedAt) { return "Last used " + age }
+    if let modifiedAt, let age = elapsed(modifiedAt) { return "Modified " + age }
+    return nil
+  }
 }
 struct Diagnosis: Codable {
   let scope: String, note: String
