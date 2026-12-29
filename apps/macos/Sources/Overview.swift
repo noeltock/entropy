@@ -47,88 +47,88 @@ struct Overview: View {
       Label(p.rawValue, systemImage: p.glyph).font(.callout.weight(.medium))
     }.buttonStyle(.link).tint(Neon.highlight)
   }
+  @Local private var pointed: String?
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  func identity(_ item: Finding) -> String { item.sourceRowID ?? item.group }
+  func drill(_ item: Finding) {
+    open(item.group)
+    m.sourceRowID = item.sourceRowID
+  }
+  func inspector(_ item: Finding, total: Double) -> some View {
+    let row = m.data.rows.first { $0.id == item.sourceRowID }
+    return VStack(alignment: .leading, spacing: 10) {
+      Image(systemName: row?.glyph ?? "shippingbox").font(.title).foregroundStyle(jade)
+      Text(item.name).font(.title2.weight(.semibold)).lineLimit(3).truncationMode(.middle)
+      Text(gb(item.gbValue)).font(.title3.monospacedDigit())
+      if let age = item.recency { Text(age).foregroundStyle(.secondary) }
+      Text(((item.gbValue ?? 0) / total).formatted(.percent.precision(.fractionLength(1))) + " of chart")
+        .foregroundStyle(.secondary)
+      Divider()
+      Text(item.group).font(.headline)
+      Text(row?.why ?? "Allocated on this Mac. Guest layers and volumes can share storage.")
+        .font(.callout).foregroundStyle(.secondary).lineLimit(5)
+      Spacer(minLength: 8)
+      if let row {
+        CleanButton(m: m, row: row)
+        Button("Inspect…") { m.detail = row }
+      }
+      Button("Open " + item.group) { drill(item) }.lineLimit(1)
+    }.buttonStyle(.bordered).controlSize(.large).frame(width: 176, alignment: .leading)
+  }
   var body: some View {
     let items = sources
-    let total = items.compactMap(\.gbValue).reduce(0, +)
-    VStack(alignment: .leading, spacing: 17) {
-      HStack {
-        Text("This Mac").font(.largeTitle.bold())
+    let total = items.compactMap(\.gbValue).reduce(0,+)
+    let index = items.firstIndex { identity($0) == pointed } ?? 0
+    VStack(alignment: .leading, spacing: 18) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("This Mac").font(.title.bold())
         Spacer()
+        if let space {
+          Text(gb(space.available)).font(.title.weight(.semibold)).monospacedDigit()
+          Text("free of " + gb(space.capacity)).foregroundStyle(.secondary)
+        }
+      }
+      HStack {
         if let age = elapsed(m.data.run) {
-          Text("Scanned " + age).font(.callout.monospacedDigit()).foregroundStyle(.secondary).help(
-            dateText(m.data.run))
+          Text("Scanned " + age).foregroundStyle(.secondary).help(dateText(m.data.run))
         }
-        Button("Scan Mac…") { m.confirming = true }.disabled(m.working || m.measuring)
-      }
-      if let space {
-        VStack(alignment: .leading, spacing: 9) {
-          HStack(alignment: .firstTextBaseline) {
-            Text(gb(space.available)).font(.system(size: 30, weight: .medium))
-            Text("available").foregroundStyle(.secondary)
-            Spacer()
-            Text(
-              gb(space.capacity - space.available) + " used or reserved · " + gb(space.capacity)
-                + " capacity · live"
-            ).font(.callout.monospacedDigit())
-              .foregroundStyle(.secondary)
-          }
-        }
-      }
-      Divider()
-      HStack {
-        Text("Storage sources").font(.title2.bold())
-        Spacer()
-        jump(.footprint)
-        jump(.atlas)
-      }
-      if !items.isEmpty {
-        Text(
-          "Block area compares measured items. Some overlap and some disk usage is unmeasured."
-        ).font(.callout).foregroundStyle(.secondary)
-        Strata(rows: items, ids: Array(items.indices), selected: 0, total: total, homeView: true) {
-          index in
-          open(items[index].group)
-          m.sourceRowID = items[index].sourceRowID
-        }
-      }
-      if m.data.run == 0 {
-        Text("Scan to add caches, worktrees and agent data.").foregroundStyle(.secondary)
-      }
-      let missing = StorageGroup.groups(m.data.rows).filter {
-        $0.unknown > 0 || ($0.size ?? 0) == 0
-      }
-      if !missing.isEmpty || space?.virtualDisk == nil {
-        HStack {
-          Text("Outside the chart").foregroundStyle(.secondary)
-          ForEach(missing) { item in
-            Button(item.id + (item.unknown > 0 ? " (\(item.unknown) unknown)" : "")) {
-              open(item.id)
-            }.buttonStyle(.link)
-          }
-          if space?.virtualDisk == nil { jump(.orb) }
-        }.font(.caption)
-      }
-      Divider()
-      HStack(spacing: 18) {
-        Text("Activity").font(.headline)
         Spacer()
         jump(.changes)
-        jump(.growth)
-        jump(.regrowth)
-        jump(.process)
+        jump(.footprint)
+        jump(.atlas)
+        Button { m.go(.review) } label: {
+          Label("Clean up", systemImage: "bolt.fill")
+        }.buttonStyle(.borderedProminent).tint(Neon.accent).disabled(m.data.run == 0)
       }
-      HStack(spacing: 18) {
-        Text("Cleanup").font(.headline)
-        Spacer()
-        jump(.review)
-        jump(.held)
-        jump(.receipts)
+      if !items.isEmpty {
+        HStack(alignment: .top, spacing: 16) {
+          Strata(rows: items, ids: Array(items.indices), selected: index, total: total, homeView:true,
+            preview: { pointed = identity(items[$0]) }
+          ) { drill(items[$0]) }
+          Divider()
+          inspector(items[index], total: total)
+        }.fixedSize(horizontal:false,vertical:true)
+        .animation(reduced ? nil : .easeInOut(duration:0.24), value: items.map(identity))
+        Text("Measured sources may overlap. Free space is read separately from macOS.")
+          .font(.caption).foregroundStyle(.secondary)
+      }
+      if m.data.run == 0 {
+        Button(m.working ? "Scanning…" : "Scan Mac…") { m.confirming = true }
+          .disabled(m.working || m.measuring).controlSize(.large)
+      }
+      let missing = StorageGroup.groups(m.data.rows).filter { $0.unknown > 0 || ($0.size ?? 0) == 0 }
+      if !missing.isEmpty || space?.virtualDisk == nil {
+        Menu("Outside the chart") {
+          ForEach(missing) { item in Button(item.id) { open(item.id) } }
+          if space?.virtualDisk == nil { Button("OrbStack") { open("OrbStack") } }
+        }.fixedSize()
       }
     }.task(id: m.data.run) {
       while !Task.isCancelled {
         space = MacSpace.read()
         try? await Task.sleep(for: .seconds(30))
       }
-    }
+    }.onChange(of:m.receipts.count) { space = MacSpace.read() }
   }
 }

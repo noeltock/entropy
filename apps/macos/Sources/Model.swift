@@ -232,8 +232,7 @@ struct Snapshot {
         && grid.contains(where: { $0.first == "SUM" }),
       "Scan data changed or is incomplete. Reload to try again.")
     if dir == root {
-      let done = try Receipt.all().filter { $0.run == run && $0.state == "trashed" }
-      s.rows.removeAll { row in done.contains { $0.ref == row.ref && [$0.path] == row.paths } }
+      return s.excludingMoves(try Receipt.all())
     }
     return s
   }
@@ -402,7 +401,7 @@ enum Page: String, CaseIterable, Identifiable {
         problem = ""
         return
       }
-      let fresh = try Snapshot.read().excludingMoves(receipts)
+      let fresh = try Snapshot.read()
       if fresh.run != data.run || fresh.rows.map(\.id) != data.rows.map(\.id) {
         completedScan = nil
         allocation = [:]

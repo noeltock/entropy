@@ -71,6 +71,7 @@ struct Brand: View {
 
 struct Shell: View {
   @ObservedObject var m: Store
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @Local var searching = false
   @FocusState var typing: Bool
   @Environment(\.scenePhase) var phase
@@ -203,6 +204,7 @@ struct Shell: View {
             maxWidth: 1220, alignment: .leading
           ).frame(maxWidth: .infinity)
         }.id(m.query.isEmpty ? m.page.rawValue : "search")
+          .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.985, anchor: .topLeading)))
         if !m.chosen.isEmpty && m.page != .overview && !m.page.diagnostic && m.data.run != 0
           && (m.page != .receipts || m.working)
         {
@@ -226,7 +228,7 @@ struct Shell: View {
               m.selected.isEmpty || m.working || m.measuring || !m.problem.isEmpty)
           }.foregroundStyle(.secondary).padding(.horizontal, 24).padding(.vertical, 12)
         }
-      }.background(Neon.base.ignoresSafeArea()).navigationTitle(m.page.rawValue)
+      }.animation(reduced ? nil : .easeOut(duration: 0.22), value: m.page).background(Neon.base.ignoresSafeArea()).navigationTitle(m.page.rawValue)
         .toolbar {
           ToolbarItemGroup {
             Button {
@@ -248,7 +250,7 @@ struct Shell: View {
     )
     .onChange(of: phase) {
       if phase == .active && !m.confirming && !m.report && !m.plan && !m.working && !m.measuring
-        && m.detail == nil
+        && m.detail == nil && m.cleanTarget == nil
       {
         m.load()
       }
