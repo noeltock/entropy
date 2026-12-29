@@ -193,6 +193,7 @@ struct TrashDialog: View {
           Text(gb(Double(ticket.kib) * 1024 / 1e9, digits: 2)).font(
             .body.monospaced().weight(.medium))
         }
+        Text("APFS private file data · " + ticket.privateLabel).font(.callout.monospaced())
         Text(ticket.path).font(.callout.monospaced()).textSelection(.enabled)
           .fixedSize(horizontal: false, vertical: true).foregroundStyle(Color(0xCDCAD9))
         Divider()

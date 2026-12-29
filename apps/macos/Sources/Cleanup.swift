@@ -10,11 +10,14 @@ struct Hold: LocalizedError {
 struct Ticket: Equatable {
   let run: Int, ref: String, key: String, path: String, cost: String
   let kib: Int64, device: dev_t, inode: ino_t
+  var privateBytes: Int64? = nil
+  var privateLabel: String { privateBytes.map { gb(Double($0) / 1e9, digits: 2) } ?? "Unmeasured" }
   var description: String {
     """
     Scan \(run) · \(ref) · \(gb(Double(kib)*1024/1e9, digits: 2))
     \(path)
 
+    APFS private file data · \(privateLabel)
     Shared by projects on this Mac. \(cost)
     You can restore the folder from Trash. Moving it there does not free disk space until it is permanently removed.
     """
@@ -24,6 +27,11 @@ struct Ticket: Equatable {
 struct Receipt: Codable, Identifiable {
   let id: String, run: Int, ref: String, path: String, kib: Int64, time: Date, before: Double?
   var after: Double?, destination: String?, state: String
+  var privateBytes: Int64? = nil
+  var observedDelta: Double? {
+    guard let before, let after else { return nil }
+    return after - before
+  }
   static var folder: URL { root.appendingPathComponent("receipts") }
   func save() throws {
     try FileManager.default.createDirectory(
@@ -146,13 +154,14 @@ enum Cleanup {
     else { throw Hold("Size changed. Scan again.") }
     try liveUse(path, row.key)
     let deadline = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) + 12_000_000_000
-    guard cache_tree_safe(path, Int64(run), deadline) == 1 else {
+    var allocation: Int64 = -1
+    guard cache_tree_safe(path, Int64(run), deadline, &allocation) == 1 else {
       throw Hold(
         "Cache changed, is shared or could not be fully verified. Scan again after activity stops.")
     }
     return Ticket(
       run: run, ref: ref, key: row.key, path: path, cost: row.cost, kib: item.size_kb,
-      device: st.st_dev, inode: st.st_ino)
+      device: st.st_dev, inode: st.st_ino, privateBytes: allocation >= 0 ? allocation : nil)
   }
 
   static func apply(_ ticket: Ticket) throws -> Receipt {
@@ -163,7 +172,8 @@ enum Cleanup {
     guard fresh == ticket else { throw Hold("The target changed during review.") }
     var receipt = Receipt(
       id: UUID().uuidString, run: fresh.run, ref: fresh.ref, path: fresh.path, kib: fresh.kib,
-      time: Date(), before: currentFree(), after: nil, destination: nil, state: "pending")
+      time: Date(), before: currentFree(), after: nil, destination: nil, state: "pending",
+      privateBytes: fresh.privateBytes)
     try receipt.save()
     var destination: NSURL?
     var st = stat()

@@ -26,6 +26,8 @@ import Foundation
     blocked {_ = try Cleanup.apply(mismatch)}
     precondition(fm.fileExists(atPath:example.path))
     let result = try Cleanup.apply(ticket)
+    precondition(result.privateBytes == ticket.privateBytes)
+    precondition(result.observedDelta == result.after! - result.before!)
     precondition(result.state == "trashed" && !fm.fileExists(atPath:cache.path))
     blocked {_ = try Cleanup.apply(ticket)}
     try fm.createSymbolicLink(at:cache,withDestinationURL:home.appendingPathComponent("backups"))

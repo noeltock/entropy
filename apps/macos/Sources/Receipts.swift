@@ -13,7 +13,7 @@ struct Receipts: View {
           VStack(alignment: .leading, spacing: 5) {
             Text("Cleanup history").font(.title2.bold())
             Text(
-              "Moving files to Trash keeps them on disk. Scan again to refresh storage estimates."
+              "Trash still uses space. The change during a move includes other activity on this Mac."
             )
             .foregroundStyle(.secondary)
           }
@@ -40,6 +40,13 @@ struct Receipts: View {
             if let target = receipt.destination {
               Text("→ " + target).font(.callout.monospaced()).foregroundStyle(.secondary)
                 .textSelection(.enabled)
+            }
+            if let n = receipt.privateBytes {
+              Text("APFS private file data · " + gb(Double(n) / 1e9, digits: 2)).font(
+                .callout.monospaced())
+            }
+            if let change = receipt.observedDelta {
+              Text("Observed free-space change · " + delta(change)).font(.body.monospaced())
             }
             HStack {
               Text(

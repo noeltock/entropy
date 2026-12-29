@@ -46,6 +46,8 @@ func bytes(_ gb: Double?) -> Any {
       "id": r.id, "run": r.run, "row": r.ref, "path": r.path, "state": r.state,
       "time": ISO8601DateFormatter().string(from: r.time), "occupied_bytes": r.kib * 1024,
       "free_before_bytes": bytes(r.before), "free_after_bytes": bytes(r.after),
+      "private_bytes": optional(r.privateBytes),
+      "observed_free_delta_gb": optional(r.observedDelta),
       "trash_path": optional(r.destination),
     ]
   }
@@ -148,6 +150,7 @@ func bytes(_ gb: Double?) -> Any {
       case "clean", "check":
         do {
           let ticket = try Cleanup.prepare(run: scan.run, ref: args[0])
+          out["private_bytes"] = optional(ticket.privateBytes)
           out["preview"] = ticket.description
           out["requires_approval"] = true
           out["item"] = item(scan.rows.first { $0.ref == args[0] }!, details: true)
