@@ -2,7 +2,17 @@ import SwiftUI
 
 struct Receipts: View {
   @ObservedObject var m: Store
+  @Local var sessions = false
   var body: some View {
+    VStack(alignment: .leading, spacing: 18) {
+      Picker("Receipts", selection: $sessions) {
+        Text("Cleanup").tag(false)
+        Text("Agent sessions").tag(true)
+      }.labelsHidden().pickerStyle(.segmented).fixedSize()
+      if sessions { SessionReceipts() } else { cleanup }
+    }
+  }
+  var cleanup: some View {
     VStack(alignment: .leading, spacing: 18) {
       if m.receipts.isEmpty {
         ContentUnavailableView(
@@ -61,5 +71,76 @@ struct Receipts: View {
         }
       }
     }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+}
+
+struct SessionReceipts: View {
+  @Local var records: [ScratchSession] = []
+  @Local var failure = false
+  @Local var refresh = 0
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack {
+        Text("Agent sessions").font(.title2.bold())
+        Spacer()
+        Button("Refresh") { refresh += 1 }
+      }
+      Text(
+        "Declared scratch folders only. Sizes compare the start and finish of each session. Other processes may have written here too."
+      ).foregroundStyle(.secondary)
+      if failure {
+        Text("Could not read the local session records.").foregroundStyle(amber)
+      } else if records.isEmpty {
+        Text(
+          "Run entropy session begin FOLDER from Terminal to start tracking an existing scratch folder."
+        ).font(.callout.monospaced()).textSelection(.enabled)
+      } else {
+        let top = records.compactMap(\.finalBytes).max() ?? 0
+        HStack {
+          Text("Declared folder")
+          Spacer()
+          Text("At finish   ·   Change").font(.callout.monospaced())
+        }.foregroundStyle(.secondary)
+        ForEach(records) { r in
+          Divider()
+          HStack {
+            VStack(alignment: .leading, spacing: 5) {
+              Text(URL(fileURLWithPath: r.folder).lastPathComponent).fontWeight(.medium).lineLimit(
+                1
+              ).help(r.folder)
+              Text(
+                r.started.formatted(date: .abbreviated, time: .shortened) + "  ·  "
+                  + String(r.id.uuidString.prefix(8))
+              ).font(.caption.monospaced()).foregroundStyle(.secondary)
+            }.frame(width: 210, alignment: .leading)
+            if let n = r.finalBytes {
+              GeometryReader { g in
+                RoundedRectangle(cornerRadius: 3).fill(Neon.highlight).frame(
+                  width: top > 0 ? g.size.width * Double(n) / Double(top) : 0)
+              }.frame(height: 10)
+              Text(gb(Double(n) / 1e9, digits: 2)).frame(width: 95, alignment: .trailing)
+              Text(delta(Double(n - r.initialBytes) / 1e9)).frame(width: 99, alignment: .trailing)
+            } else {
+              Spacer()
+              Text(
+                r.finished == nil
+                  ? "Awaiting finish"
+                  : r.observation == "replaced" ? "Folder replaced" : "Unmeasured"
+              ).foregroundStyle(.secondary)
+            }
+          }.font(.callout.monospaced()).contextMenu {
+            Button("Copy session ID") {
+              NSPasteboard.general.clearContents()
+              NSPasteboard.general.setString(r.id.uuidString, forType: .string)
+            }
+          }
+        }
+      }
+    }.task(id: refresh) {
+      do {
+        records = try await Task.detached(priority: .utility) { try ScratchSession.recent() }.value
+        failure = false
+      } catch { failure = true }
+    }
   }
 }
