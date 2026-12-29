@@ -51,6 +51,16 @@ import Foundation
     precondition(project.rows.count == 2 && project.rows.allSatisfy { $0.gbValue != nil })
     precondition((try? Diagnosis.folders(home.deletingLastPathComponent(),projects:false)) == nil)
     #endif
+    let combined = try Diagnosis.engine(Data(#"""
+    {"LayersSize":6000000000,"Containers":[{"Names":["/web"],"SizeRw":500000000}],
+     "Images":[{"Size":5000000000,"SharedSize":2000000000},{"Size":3000000000,"SharedSize":2000000000}],
+     "Volumes":[{"Name":"store","UsageData":{"Size":8000000000}}],
+     "BuildCache":[{"Shared":true,"Size":2000000000},{"Shared":false,"Size":1000000000}]}
+    """#.utf8), hostRows:[Finding(name:"Disk",group:"On Mac",detail:"",gbValue:40)])
+    let guest = combined.rows.filter{$0.engineKind != "On Mac"}.map(\.byEngineKind)
+    let parts = StrataColumn.grouped(guest,ids:Array(guest.indices))
+    precondition(parts.map(\.name) == ["Volumes","Images","Build cache","Containers"])
+    precondition(parts.map(\.amount) == [8,6,1,0.5])
     var sample = (1...9).map { Finding(name: "cache", group: String($0), detail: "", gbValue: Double($0)) }
     sample.append(Finding(name: "build", group: "1", detail: "", gbValue: 12))
     sample.append(Finding(name: "unknown", group: "1", detail: ""))

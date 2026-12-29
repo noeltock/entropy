@@ -90,18 +90,30 @@ extension Diagnosis {
           detail: refs + " references · Protected even when detached.",
           gbValue: size(usage?["Size"])))
     }
+    var uniqueTotal = 0.0
+    var complete = true
     for image in records("Images") {
       let total = size(image["Size"])
       let shared = size(image["SharedSize"])
       var unique: Double?
       if let total, let shared, total >= shared { unique = total - shared }
+      if let unique { uniqueTotal += unique } else { complete = false }
       let tags = image["RepoTags"] as? [String]
       let id = String((image["Id"] as? String ?? "Untagged").suffix(12))
       rows.append(
         Finding(
           name: tags?.first ?? id, group: "Image",
-          detail: gb(total) + " total · " + gb(shared) + " shared · Only unique layers plotted.",
+          detail: gb(total) + " total · " + gb(shared)
+            + " shared · This row counts unique layers only.",
           gbValue: unique))
+    }
+    let layers = size(payload["LayersSize"])
+    if complete, let layers, layers - uniqueTotal > 0.0000000005 {
+      rows.append(
+        Finding(
+          name: "Shared image layers", group: "Image",
+          detail: "Engine layer total minus unique image bytes. Counted once across images.",
+          gbValue: layers - uniqueTotal))
     }
     for item in records("BuildCache") where item["Shared"] as? Bool == false {
       let state = item["InUse"] as? Bool == true ? "In use" : "Unshared"
@@ -113,7 +125,9 @@ extension Diagnosis {
     return Diagnosis(
       scope: "OrbStack",
       note:
-        "Local engine · Each view has its own scale. Host allocation includes guest data. Sizes are not cleanup estimates.",
+        "Engine estimates exclude shared build cache. The Mac virtual disk includes guest data and is shown separately."
+        + (complete && (layers ?? -1) >= uniqueTotal - 0.0000000005
+          ? "" : " Shared image total unavailable."),
       rows: hostRows + rows.sorted { ($0.gbValue ?? -1) > ($1.gbValue ?? -1) })
   }
 
@@ -188,5 +202,22 @@ extension Diagnosis {
         + " Allocated estimates can share blocks. Unknown includes timeouts and denied access."
         + (dirs.count > 120 ? " First 120 directories only." : ""),
       rows: results.sorted { ($0.gbValue ?? -1) > ($1.gbValue ?? -1) })
+  }
+}
+
+extension Finding {
+  var engineKind: String {
+    if !links.isEmpty { return "Containers" }
+    switch group {
+    case "Image": return "Images"
+    case "Volume": return "Volumes"
+    default: return group
+    }
+  }
+  var engineLabel: String {
+    links.isEmpty ? engineKind : "Container · " + group
+  }
+  var byEngineKind: Finding {
+    Finding(name: name, group: engineKind, detail: detail, gbValue: gbValue)
   }
 }
