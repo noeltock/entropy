@@ -270,7 +270,18 @@ struct DiagnosticPlot: View {
               ).font(.callout.monospaced()).foregroundStyle(.secondary)
               Strata(
                 rows: strataRows, ids: measured, selected: pick, total: total, engine: overview
-              ) { focus = $0 }
+              ) { index in
+                let item = report.rows[index]
+                if overview {
+                  resource = item.engineKind
+                  link = ""
+                  focus = index
+                } else if page == .atlas && item.group == "Directory" {
+                  open(item)
+                } else {
+                  focus = index
+                }
+              }
             } else {
               atlas(
                 measured, pick, total,
@@ -622,6 +633,7 @@ struct Strata: View {
         if let value = rows[target].gbValue {
           Text(
             gb(value) + "  ·  " + (value / total).formatted(.percent.precision(.fractionLength(1)))
+              + (homeView ? " of chart" : "")
           ).fixedSize()
         }
       }.font(.callout.monospaced()).foregroundStyle(.secondary)

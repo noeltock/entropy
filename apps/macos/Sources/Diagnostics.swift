@@ -5,6 +5,7 @@ struct Finding: Codable {
   var gbValue: Double? = nil
   var samples: [Double?] = []
   var links: [String] = []
+  var sourceRowID: String? = nil
   var modifiedAt: Int? = nil
   var lastUsedAt: Int? = nil
   var recency: String? {

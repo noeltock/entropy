@@ -271,6 +271,7 @@ enum Page: String, CaseIterable, Identifiable {
   @Published var receipts: [Receipt] = []
   @Published var page = Page.overview
   @Published var storageScope: String?
+  @Published var sourceRowID: String?
   @Published var atlasOrigin: (page: Page, scope: String?, folder: URL)?
   func explore(_ path: String) {
     let origin = (page, storageScope, URL(fileURLWithPath: path, isDirectory: true))
@@ -355,6 +356,7 @@ enum Page: String, CaseIterable, Identifiable {
       """
   }
   func go(_ p: Page) {
+    sourceRowID = nil
     atlasOrigin = nil
     storageScope = nil
     page = p

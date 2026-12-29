@@ -30,7 +30,8 @@ struct Overview: View {
       group.rows.compactMap { r -> Finding? in
         guard r.includedIn == nil, (r.size ?? 0) > 0 else { return nil }
         return Finding(
-          name: r.title, group: group.id, detail: age, gbValue: r.size, modifiedAt: r.modifiedAt)
+          name: r.title, group: group.id, detail: age, gbValue: r.size, sourceRowID: r.id,
+          modifiedAt: r.modifiedAt)
       }
     }
     if let size = space?.virtualDisk, size > 0 {
@@ -84,6 +85,7 @@ struct Overview: View {
         Strata(rows: items, ids: Array(items.indices), selected: 0, total: total, homeView: true) {
           index in
           open(items[index].group)
+          m.sourceRowID = items[index].sourceRowID
         }
       }
       if m.data.run == 0 {
@@ -96,7 +98,9 @@ struct Overview: View {
         HStack {
           Text("Outside the chart").foregroundStyle(.secondary)
           ForEach(missing) { item in
-            Button(item.id + " (\(item.unknown) unknown)") { open(item.id) }.buttonStyle(.link)
+            Button(item.id + (item.unknown > 0 ? " (\(item.unknown) unknown)" : "")) {
+              open(item.id)
+            }.buttonStyle(.link)
           }
           if space?.virtualDisk == nil { jump(.orb) }
         }.font(.caption)

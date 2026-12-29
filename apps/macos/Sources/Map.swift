@@ -82,7 +82,8 @@ struct TreeMap: View {
       }
       if !findings.isEmpty {
         Strata(
-          rows: findings, ids: Array(findings.indices), selected: 0,
+          rows: findings, ids: Array(findings.indices),
+          selected: groups.firstIndex { $0.id == m.sourceRowID } ?? 0,
           total: findings.compactMap(\.gbValue).reduce(0, +), worktree: true
         ) { index in m.detail = groups[index] }
       } else {

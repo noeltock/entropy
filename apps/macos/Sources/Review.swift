@@ -178,7 +178,8 @@ struct Inventory: View {
         }
         if !blocks.isEmpty {
           Strata(
-            rows: blocks, ids: Array(blocks.indices), selected: 0,
+            rows: blocks, ids: Array(blocks.indices),
+            selected: sorted.firstIndex { $0.id == m.sourceRowID } ?? 0,
             total: blocks.compactMap(\.gbValue).reduce(0, +)
           ) { index in m.detail = sorted[index] }
         }
