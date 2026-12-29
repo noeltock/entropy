@@ -10,17 +10,7 @@ struct Diagnosis: Codable {
   let scope: String, note: String
   var rows: [Finding]
   var dates: [Int] = []
-  struct Machine: Decodable {
-    struct Stats: Decodable { let disk_free_kb: Double }
-    let host: String, ts: Int, machine: Stats
-  }
-  static func free(_ t: Int, host: String) -> Double? {
-    guard let data = try? Data(contentsOf: root.appendingPathComponent("runs/\(t).json")),
-      let r = try? JSONDecoder().decode(Machine.self, from: data), r.ts == t, r.host == host,
-      r.machine.disk_free_kb >= 0
-    else { return nil }
-    return r.machine.disk_free_kb * 1024 / 1e9
-  }
+  var flux: Flux? = nil
   static func history(_ scan: Snapshot, growth: Bool, since: Int? = nil, receipts: [Receipt]) throws
     -> Diagnosis
   {
@@ -69,18 +59,18 @@ struct Diagnosis: Codable {
         }
       }
     }
-    var summary = "Free-space comparison unavailable."
-    if !growth, let before = free(start, host: scan.host), let after = scan.free {
-      summary =
-        "Free disk  " + gb(before) + " → " + gb(after) + "   (" + delta(after - before) + ")"
+    var flux: Flux?
+    if !growth, let before = Flux.Sample.read(start, host: scan.host),
+      let after = Flux.Sample.read(scan.run, host: scan.host)
+    {
+      flux = Flux(before, after)
     }
     return Diagnosis(
       scope: growth ? "Regrowth" : "Disk changes",
       note: growth
         ? "Up to 28 scans. One scale across visible paths. Gaps mean missing observations."
-        : summary
-          + "   Matching paths only. Sizes can overlap and do not explain every change in free space.",
+        : flux?.headline ?? "Free-space comparison unavailable. Showing matched path changes only.",
       rows: rows.sorted { abs($0.gbValue ?? 0) > abs($1.gbValue ?? 0) },
-      dates: growth ? dates : [start, scan.run])
+      dates: growth ? dates : [start, scan.run], flux: flux)
   }
 }

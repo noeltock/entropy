@@ -12,7 +12,7 @@ func bytes(_ gb: Double?) -> Any {
   static let usage = """
     Entropy · local JSON
       entropy scan
-      entropy inspect containers | changes | regrowth
+      entropy inspect containers | changes [--since RUN] | regrowth
       entropy inspect projects [folder] | atlas [folder]
       entropy status
       entropy receipts
@@ -83,11 +83,18 @@ func bytes(_ gb: Double?) -> Any {
     if args.first == "inspect" {
       do {
         let report: Diagnosis
+        var baseline: Int?
+        if args.count == 4 && args[1] == "changes" && args[2] == "--since" {
+          guard let run = Int(args[3]), run > 0 else { fail("usage", "Use a positive scan ID.") }
+          baseline = run
+          args.removeLast(2)
+        }
         switch Array(args.dropFirst()) {
         case ["containers"]: report = .containers()
         case ["changes"], ["regrowth"]:
           report = try .history(
-            Snapshot.read(), growth: args[1] == "regrowth", receipts: Receipt.all())
+            Snapshot.read(), growth: args[1] == "regrowth", since: baseline, receipts: Receipt.all()
+          )
         default:
           guard (2...3).contains(args.count), ["atlas", "projects"].contains(args[1]) else {
             fail("usage", "See entropy --help.")

@@ -2,6 +2,26 @@ import Foundation
 
 @main struct Check {
   @MainActor static func main() throws {
+    func point(_ t: Int, _ free: Double, _ swap: Double?, _ size: Double) -> Flux.Sample {
+      let items = [
+        Flux.Sample.Entry(key: "path:root", path: "/demo", included_in: "-", count: 1, size_kb: size),
+        .init(key: "path:child", path: "/demo/bin", included_in: "-", count: 1, size_kb: size),
+        .init(key: "path:partial", path: "/other", included_in: "-", count: 1, size_kb: t == 1 ? -1 : 88),
+        .init(key: "path:moved", path: "/v\(t)", included_in: "-", count: 1, size_kb: size)
+      ]
+      return .init(host: "fixture", ts: t, machine: .init(disk_free_kb: free, swap_total_mb: swap),
+                   items: items, held: [])
+    }
+    let earlier = point(1, 10000, 1, 100)
+    let later = point(2, 5000, 3, 1100)
+    let bridge = Flux(earlier, later)
+    precondition(bridge.includedKeys == ["path:root"] && bridge.excludedKeys == 3)
+    precondition(bridge.swapEffectGB == -2097152 / 1e9 && bridge.matchedEffectGB == -1024000 / 1e9)
+    precondition(abs(bridge.residualGB + 1952 * 1024 / 1e9) < 1e-12)
+    let reverse = Flux(later, earlier)
+    precondition(reverse.residualGB == -bridge.residualGB)
+    let missing = Flux(earlier, point(2, 10000, 0, 200))
+    precondition(missing.swapEffectGB == nil && missing.residualGB == -missing.matchedEffectGB)
     let history = Snapshot(run: 3, times: [1, 2, 3], values: [
       "path:cache": [1: 1, 3: 4], "path:build": [1: 6, 2: 5, 3: 1], "path:new": [3: 7]
     ])
