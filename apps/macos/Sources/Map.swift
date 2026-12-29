@@ -28,9 +28,8 @@ func partition(_ rows: [Row], _ area: CGRect, _ weights: [String: Double]? = nil
 }
 struct TreeMap: View {
   @ObservedObject var m: Store
-  private let reviewColor = Color(0x574A78)
-  private let protectedColor = Color(0x344B55)
-  @Local var focus: String?
+  private let reviewColor = Neon.highlight
+  private let protectedColor = sky
   @Local var filter = 0
   @Local var showPrivate = false
   var privateView: Bool { showPrivate && m.measuredRun == m.data.run }
@@ -75,31 +74,21 @@ struct TreeMap: View {
         if missing > 0 { Text("\(missing) unmeasured").foregroundStyle(.secondary) }
         Text("\(measured.count) measured groups").foregroundStyle(.secondary)
       }.font(.callout)
-      GeometryReader { g in
-        let tiles = partition(
-          measured, CGRect(origin: .zero, size: g.size), privateView ? m.allocation : nil)
-        ZStack(alignment: .topLeading) {
-          if tiles.isEmpty {
-            ContentUnavailableView(
-              "No complete measurements", systemImage: "externaldrive.badge.questionmark")
-          }
-          ForEach(tiles) { tile in
-            block(tile)
-          }
-        }.frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-      }.frame(height: 320)
-      HStack {
-        if let r = trees.first(where: { $0.id == focus }) {
-          Image(systemName: r.locked ? "lock" : "arrow.triangle.branch")
-          Text(r.title).lineLimit(1).truncationMode(.middle)
-          Spacer()
-          Text(gb(amount(r))).font(.callout.monospaced())
-        } else {
-          Text(
-            "The list shows occupied space. Protected folders skip the private check. Unknown and zero values have no area."
-          )
-        }
-      }.font(.callout).foregroundStyle(.secondary).frame(height: 18)
+      let groups = measured
+      let findings = groups.map { r in
+        Finding(
+          name: r.title, group: r.owner, detail: r.locked ? "Protected" : "Review",
+          gbValue: amount(r))
+      }
+      if !findings.isEmpty {
+        Strata(
+          rows: findings, ids: Array(findings.indices), selected: 0,
+          total: findings.compactMap(\.gbValue).reduce(0, +), worktree: true
+        ) { index in m.detail = groups[index] }
+      } else {
+        ContentUnavailableView(
+          "No complete measurements", systemImage: "externaldrive.badge.questionmark")
+      }
       Divider()
       ForEach(trees) { r in ItemView(m: m, row: r) }
     }
@@ -117,44 +106,6 @@ struct TreeMap: View {
       Text(title)
     }
   }
-  func block(_ tile: Tile) -> some View {
-    let r = tile.row
-    let w = max(0, tile.rect.width - 1)
-    let h = max(0, tile.rect.height - 1)
-    let color = r.locked ? protectedColor : reviewColor
-    let display = r.owner == "small" ? "Other repos" : r.owner
-    return Button {
-      m.detail = r
-    } label: {
-      ZStack(alignment: .topLeading) {
-        Rectangle().fill(color).overlay {
-          if focus == r.id { Rectangle().strokeBorder(Neon.selection, lineWidth: 1.5) }
-        }
-        if w > 48 && h > 24 {
-          VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-              if r.locked { Image(systemName: "lock.fill").font(.caption2) }
-              Text(display).font(.system(size: w > 120 && h > 78 ? 15 : 11, weight: .semibold))
-                .lineLimit(1)
-            }
-            if h > 49 && w > 48 {
-              Text(gb(amount(r))).font(
-                .system(size: w > 120 && h > 78 ? 19 : 11.5, weight: .medium, design: .monospaced)
-              ).lineLimit(1).minimumScaleFactor(0.78)
-            }
-            if !r.locked && h > 88 && w > 100 {
-              Spacer()
-              Text("\(r.paths.count) checkouts").font(.callout).opacity(0.85)
-            }
-          }.padding(w > 110 && h > 75 ? 12 : 6).foregroundStyle(.white)
-        }
-      }.frame(width: w, height: h, alignment: .topLeading).clipped().contentShape(Rectangle())
-    }.buttonStyle(.plain).help(r.title + " · " + gb(amount(r))).accessibilityLabel(
-      r.title + " " + gb(amount(r))
-    ).opacity(focus == nil || focus == r.id ? 1 : 0.69)
-      .onHover { b in if b { focus = r.id } else if focus == r.id { focus = nil } }
-      .offset(x: tile.rect.minX + 1.5, y: tile.rect.minY + 1.5)
-  }
 }
 
 // Each row appears once. The final column absorbs the long tail without enlarging tiny items.
@@ -167,7 +118,9 @@ struct StrataColumn {
     let positive = ids.filter { (rows[$0].gbValue ?? 0) > 0 }
     let groups = Dictionary(grouping: positive) { rows[$0].group }
     func column(_ name: String, _ items: [Int]) -> Self {
-      Self(name: name, items: items, amount: items.reduce(0) { $0 + (rows[$1].gbValue ?? 0) })
+      Self(
+        name: name, items: items.sorted { (rows[$0].gbValue ?? 0) > (rows[$1].gbValue ?? 0) },
+        amount: items.reduce(0) { $0 + (rows[$1].gbValue ?? 0) })
     }
     var ordered = [StrataColumn]()
     for (key, values) in groups { ordered.append(column(key, values)) }

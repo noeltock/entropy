@@ -123,8 +123,7 @@ struct DiagnosticPlot: View {
   var open: (Finding) -> Void = { _ in }
   @Local var focus: Int?
   @Local var link = ""
-  @AppStorage("projectLayout") var projectLayout = "Strata"
-  @AppStorage("diagnosticCompact") var compact = false
+  @Local var projectLayout = "Strata"
   @Local var resource = "All"
   var resources: [String] {
     let kinds = Set(report.rows.map(\.engineKind))
@@ -133,7 +132,17 @@ struct DiagnosticPlot: View {
   }
   var active: String { resources.contains(resource) ? resource : resources.first ?? "" }
   var overview: Bool { page == .orb && active == "All" }
-  var strataRows: [Finding] { overview ? report.rows.map(\.byEngineKind) : report.rows }
+  var strataRows: [Finding] {
+    if overview { return report.rows.map(\.byEngineKind) }
+    if page == .atlas || (page == .orb && active != "Containers") {
+      return report.rows.map { r in
+        Finding(
+          name: r.name, group: r.name, detail: r.detail, gbValue: r.gbValue,
+          modifiedAt: r.modifiedAt, lastUsedAt: r.lastUsedAt)
+      }
+    }
+    return report.rows
+  }
   @Local var overviewLayout = "Strata"
   var layoutChoice: Binding<String> { overview ? $overviewLayout : $projectLayout }
   @Local var byName = false
@@ -245,25 +254,19 @@ struct DiagnosticPlot: View {
                     : page == .orb && active == "Containers" ? "writable layers" : "measured"
               ).foregroundStyle(.secondary)
               Spacer()
-              if grouped {
-                Picker("Layout", selection: layoutChoice) {
-                  ForEach(["Strata", "Map", "Strip"], id: \.self) { Text($0).tag($0) }
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
-              } else {
-                Text("Share of total").font(.callout.monospaced()).foregroundStyle(.secondary)
-                Picker("Layout", selection: $compact) {
-                  Text("Map").tag(false)
-                  Text("Strip").tag(true)
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
-              }
+              Picker("Layout", selection: layoutChoice) {
+                ForEach(["Strata", "Map", "Strip"], id: \.self) { Text($0).tag($0) }
+              }.labelsHidden().pickerStyle(.segmented).fixedSize()
             }
-            if grouped && layoutChoice.wrappedValue == "Strata" {
+            if layoutChoice.wrappedValue == "Strata" {
               Text(
-                page == .orb
-                  ? (overview
-                    ? "Width by resource type · Area by item"
-                    : "Width by Compose project · Area by writable layer")
-                  : "Width by project · Area by folder"
+                !grouped
+                  ? "Area by item · Largest first"
+                  : page == .orb
+                    ? (overview
+                      ? "Width by resource type · Area by item"
+                      : "Width by Compose project · Area by writable layer")
+                    : "Width by project · Area by folder"
               ).font(.callout.monospaced()).foregroundStyle(.secondary)
               Strata(
                 rows: strataRows, ids: measured, selected: pick, total: total, engine: overview
@@ -271,7 +274,7 @@ struct DiagnosticPlot: View {
             } else {
               atlas(
                 measured, pick, total,
-                strip: grouped ? layoutChoice.wrappedValue == "Strip" : compact)
+                strip: layoutChoice.wrappedValue == "Strip")
               if overview {
                 HStack {
                   ForEach(StrataColumn.grouped(strataRows, ids: measured), id: \.name) { group in
@@ -323,11 +326,11 @@ struct DiagnosticPlot: View {
           Text(page == .orb ? "Resource" : "Source").frame(width: 210, alignment: .leading)
           Text(
             page == .orb
-              ? "0 – " + gb(maxSize)
+              ? "Details"
               : page == .changes
                 ? "← Shrank      ·      Grew →"
                 : page == .regrowth
-                  ? "Low ○    Latest ●     0 – " + gb(maxSize) : "0 – " + gb(maxSize)
+                  ? "Low ○    Latest ●     0 – " + gb(maxSize) : "Location"
           ).frame(maxWidth: .infinity, alignment: page == .changes ? .center : .leading)
           Text(
             page == .regrowth
@@ -353,7 +356,12 @@ struct DiagnosticPlot: View {
                         1)
                   }
                 }.frame(width: 210, alignment: .leading)
-                chart(row, maxSize, i)
+                if page == .changes || page == .regrowth {
+                  chart(row, maxSize, i)
+                } else {
+                  Text(row.detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    .truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                }
                 VStack(alignment: .trailing, spacing: 3) {
                   Text(metric(row)).font(.callout.monospaced())
                   if let age = row.recency {
@@ -531,6 +539,22 @@ struct DiagnosticPlot: View {
 struct Strata: View {
   let rows: [Finding], ids: [Int], selected: Int, total: Double
   var engine = false
+  var homeView = false
+  var worktree = false
+  func shade(_ group: String, _ i: Int) -> Color {
+    if engine { return engineColor(group) }
+    if homeView {
+      switch group {
+      case "OrbStack": return Neon.highlight
+      case "User Data": return sky
+      case "Caches": return Color(0xA69AE9)
+      case "Worktrees": return jade
+      case "Agent Data": return orchid
+      default: return Color(0x91ACED)
+      }
+    }
+    return Neon.series[i]
+  }
   let choose: (Int) -> Void
   @Local var hover: Int?
 
@@ -549,7 +573,7 @@ struct Strata: View {
                 Text(key).fixedSize()
                 Color.clear
               }.font(.callout.monospaced()).foregroundStyle(
-                engine ? engineColor(group.name) : Neon.series[i]
+                shade(group.name, i)
               ).padding(.horizontal, 4)
             }.frame(width: ruler.size.width * group.amount / total).clipped()
           }
@@ -563,7 +587,7 @@ struct Strata: View {
               .position(x: cell.rect.midX, y: cell.rect.midY)
           }
         }.frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading).clipped()
-      }.frame(height: 252)
+      }.frame(height: homeView ? 338 : 270)
       HStack(spacing: 10) {
         ForEach(groups.indices, id: \.self) { i in
           let group = groups[i]
@@ -574,10 +598,14 @@ struct Strata: View {
           } label: {
             VStack(alignment: .leading, spacing: 4) {
               Text(String(format: "%02d ", i + 1) + group.name).font(.callout.monospaced())
-                .foregroundStyle(engine ? engineColor(group.name) : Neon.series[i])
+                .foregroundStyle(shade(group.name, i))
                 .lineLimit(1).truncationMode(.middle)
               Text(gb(group.amount)).font(.headline.monospacedDigit())
-              Text((group.amount / total).formatted(.percent.precision(.fractionLength(1)))).font(
+              Text(
+                homeView
+                  ? rows[group.items[0]].detail
+                  : (group.amount / total).formatted(.percent.precision(.fractionLength(1)))
+              ).font(
                 .caption.monospaced()
               ).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -585,8 +613,12 @@ struct Strata: View {
         }
       }
       HStack {
-        Text(rows[target].group + "  /  " + rows[target].name).lineLimit(1).truncationMode(.middle)
+        Text(
+          rows[target].group == rows[target].name
+            ? rows[target].name : rows[target].group + "  /  " + rows[target].name
+        ).lineLimit(1).truncationMode(.middle)
         Spacer()
+        if let age = rows[target].recency { Text(age) }
         if let value = rows[target].gbValue {
           Text(
             gb(value) + "  ·  " + (value / total).formatted(.percent.precision(.fractionLength(1)))
@@ -600,7 +632,8 @@ struct Strata: View {
     let r = rows[cell.index]
     let w = cell.rect.width
     let h = cell.rect.height
-    let color = engine ? engineColor(r.group) : Neon.series[cell.column]
+    let color =
+      worktree ? (r.detail == "Protected" ? sky : Neon.highlight) : shade(r.group, cell.column)
     return Button {
       choose(cell.index)
     } label: {
@@ -610,6 +643,9 @@ struct Strata: View {
           VStack(alignment: .leading, spacing: 3) {
             Text(r.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
             Text(gb(r.gbValue)).monospacedDigit()
+            if h > 75, w > 125, let age = r.recency {
+              Text(age).font(.caption.monospaced()).foregroundStyle(.secondary)
+            }
           }.padding(.horizontal, 8).padding(.top, 6)
         } else if w > 29 && h > 19 {
           HStack(spacing: 3) {

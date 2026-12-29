@@ -21,7 +21,7 @@ build: dist/Allocation.o
 	codesign --force --sign - $(APP)
 	codesign --verify --deep --strict $(APP)
 test: fixture-tools
-	$(SWIFTC) -D ENTROPY_FIXTURE $(CORE) Sources/Charts.swift Sources/Map.swift Sources/Review.swift Tests/Check.swift -o dist/Fixture/Helpers/Check
+	$(SWIFTC) -D ENTROPY_FIXTURE $(CORE) Sources/Charts.swift Sources/Map.swift Sources/Review.swift Sources/Inspector.swift Tests/Check.swift -o dist/Fixture/Helpers/Check
 	bash Tests/fixture.sh test
 smoke: build fixture-tools
 	$(B)/Helpers/entropy --help

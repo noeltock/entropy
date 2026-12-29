@@ -167,6 +167,22 @@ struct Inventory: View {
         .largeTitle.bold())
       Text(m.query.isEmpty ? desc : "\(all.count) matches across the saved scan").foregroundStyle(
         .secondary)
+      if m.query.isEmpty && (m.page == .files || m.page == .held) {
+        let sorted = all.filter { $0.includedIn == nil && ($0.size ?? 0) > 0 }.sorted {
+          ($0.size ?? 0) > ($1.size ?? 0)
+        }
+        let blocks = sorted.map { r in
+          Finding(
+            name: r.title, group: m.storageScope == nil ? r.category.capitalized : r.title,
+            detail: r.why, gbValue: r.size, modifiedAt: r.modifiedAt)
+        }
+        if !blocks.isEmpty {
+          Strata(
+            rows: blocks, ids: Array(blocks.indices), selected: 0,
+            total: blocks.compactMap(\.gbValue).reduce(0, +)
+          ) { index in m.detail = sorted[index] }
+        }
+      }
       if all.isEmpty { ContentUnavailableView("No matching items", systemImage: "magnifyingglass") }
       ForEach(all) { r in ItemView(m: m, row: r) }
     }

@@ -15,25 +15,29 @@ struct MacSpace {
 struct Overview: View {
   @ObservedObject var m: Store
   @Local var space: MacSpace? = nil
-  @Local var hovered: String?
-  struct Source: Identifiable {
-    let id: String, context: String, amount: Double?, destination: Page, tint: Color
-  }
-  var sources: [Source] {
-    var results = StorageGroup.groups(m.data.rows).map { group in
-      let trees = group.id == "Worktrees"
-      return Source(
-        id: group.id,
-        context: "\(group.rows.count) findings"
-          + (group.unknown > 0 ? " · \(group.unknown) unknown" : ""), amount: group.size,
-        destination: trees ? .trees : .files, tint: trees ? jade : purple)
+  func open(_ group: String) {
+    switch group {
+    case "OrbStack": m.go(.orb)
+    case "Worktrees": m.go(.trees)
+    default:
+      m.go(.files)
+      m.storageScope = group
     }
-    results.append(
-      Source(
-        id: "OrbStack",
-        context: space?.virtualDisk == nil ? "Inspect engine" : "Virtual disk · live",
-        amount: space?.virtualDisk, destination: .orb, tint: sky))
-    return results.sorted { ($0.amount ?? -1) > ($1.amount ?? -1) }
+  }
+  var sources: [Finding] {
+    let age = elapsed(m.data.run).map { "Scan · " + $0 } ?? "Saved scan"
+    var entries = StorageGroup.groups(m.data.rows).flatMap { group in
+      group.rows.compactMap { r -> Finding? in
+        guard r.includedIn == nil, (r.size ?? 0) > 0 else { return nil }
+        return Finding(
+          name: r.title, group: group.id, detail: age, gbValue: r.size, modifiedAt: r.modifiedAt)
+      }
+    }
+    if let size = space?.virtualDisk, size > 0 {
+      entries.append(
+        Finding(name: "Virtual disk", group: "OrbStack", detail: "Live", gbValue: size))
+    }
+    return entries.sorted { ($0.gbValue ?? 0) > ($1.gbValue ?? 0) }
   }
   func jump(_ p: Page) -> some View {
     Button {
@@ -44,7 +48,7 @@ struct Overview: View {
   }
   var body: some View {
     let items = sources
-    let peak = items.compactMap(\.amount).max() ?? 0
+    let total = items.compactMap(\.gbValue).reduce(0, +)
     VStack(alignment: .leading, spacing: 17) {
       HStack {
         Text("This Mac").font(.largeTitle.bold())
@@ -64,24 +68,6 @@ struct Overview: View {
             Text(gb(space.capacity) + " capacity · live").font(.callout.monospaced())
               .foregroundStyle(.secondary)
           }
-          Button {
-            m.go(.atlas)
-          } label: {
-            GeometryReader { geo in
-              ZStack(alignment: .leading) {
-                Rectangle().fill(jade.opacity(0.75))
-                Rectangle().fill(Neon.highlight.opacity(0.68)).frame(
-                  width: geo.size.width * (1 - space.available / space.capacity))
-              }.clipShape(RoundedRectangle(cornerRadius: 4))
-            }.frame(height: 20)
-          }.buttonStyle(.plain).help("Explore folders in Storage atlas").accessibilityLabel(
-            "Explore storage")
-          HStack {
-            Text(gb(space.capacity - space.available) + " used or reserved").foregroundStyle(
-              Neon.highlight)
-            Spacer()
-            Text(gb(space.available) + " available").foregroundStyle(jade)
-          }.font(.caption.monospaced())
         }
       }
       Divider()
@@ -91,40 +77,29 @@ struct Overview: View {
         jump(.footprint)
         jump(.atlas)
       }
-      Text(
-        m.data.run == 0
-          ? "Scan to measure caches, worktrees and agent data."
-          : "Bars compare measured sizes. Sources can overlap and cover only part of the disk."
-      ).font(.callout).foregroundStyle(.secondary)
-      VStack(spacing: 2) {
-        ForEach(items) { item in
-          Button {
-            m.go(item.destination)
-            if item.destination == .files { m.storageScope = item.id }
-          } label: {
-            HStack(spacing: 14) {
-              Image(systemName: item.destination.glyph).foregroundStyle(item.tint).frame(width: 20)
-              VStack(alignment: .leading, spacing: 3) {
-                Text(item.id).fontWeight(.medium)
-                Text(item.context).foregroundStyle(.secondary).font(.caption.monospaced())
-              }.frame(width: 178, alignment: .leading)
-              GeometryReader { g in
-                if let n = item.amount, peak > 0 {
-                  RoundedRectangle(cornerRadius: 3).fill(item.tint.opacity(0.84)).frame(
-                    width: g.size.width * n / peak)
-                }
-              }.frame(height: 12)
-              Text(gb(item.amount)).font(.body.monospaced()).frame(width: 110, alignment: .trailing)
-              Image(systemName: "chevron.right").foregroundStyle(.secondary).font(.caption)
-            }.padding(.horizontal, 10).frame(height: 49).contentShape(Rectangle())
-          }.buttonStyle(.plain).background(
-            hovered == item.id ? Color.white.opacity(0.06) : .clear,
-            in: RoundedRectangle(cornerRadius: 8)
-          ).focusEdge(hovered == item.id)
-            .onHover { over in
-              if over { hovered = item.id } else if hovered == item.id { hovered = nil }
-            }
+      if !items.isEmpty {
+        Text(
+          "Area compares measured items only. Sources can overlap. Select a block to explore its group."
+        ).font(.callout).foregroundStyle(.secondary)
+        Strata(rows: items, ids: Array(items.indices), selected: 0, total: total, homeView: true) {
+          index in
+          open(items[index].group)
         }
+      }
+      if m.data.run == 0 {
+        Text("Scan to add caches, worktrees and agent data.").foregroundStyle(.secondary)
+      }
+      let missing = StorageGroup.groups(m.data.rows).filter {
+        $0.unknown > 0 || ($0.size ?? 0) == 0
+      }
+      if !missing.isEmpty || space?.virtualDisk == nil {
+        HStack {
+          Text("Outside the chart").foregroundStyle(.secondary)
+          ForEach(missing) { item in
+            Button(item.id + " (\(item.unknown) unknown)") { open(item.id) }.buttonStyle(.link)
+          }
+          if space?.virtualDisk == nil { jump(.orb) }
+        }.font(.caption)
       }
       Divider()
       HStack(spacing: 18) {
