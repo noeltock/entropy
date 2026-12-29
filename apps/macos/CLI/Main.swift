@@ -15,6 +15,8 @@ func bytes(_ gb: Double?) -> Any {
       entropy inspect containers | changes [--since RUN] | regrowth
       entropy inspect projects [folder] | atlas [folder]
       entropy status
+      entropy session begin FOLDER
+      entropy session status ID | finish ID | list
       entropy receipts
       entropy list [--protected | --reviewable] [--run RUN]
       entropy show --run RUN E15
@@ -80,6 +82,42 @@ func bytes(_ gb: Double?) -> Any {
       return
     }
     if let i = args.firstIndex(of: "--json") { args.remove(at: i) }
+    if args.first == "session" {
+      do {
+        func summary(_ r: ScratchSession, _ current: Int64?) -> Object {
+          let iso = ISO8601DateFormatter()
+          return [
+            "id": r.id.uuidString, "ownership": "declared", "cleanup_supported": false,
+            "started": iso.string(from: r.started),
+            "finished": optional(r.finished.map { iso.string(from: $0) }),
+            "initial_bytes": r.initialBytes, "observation": r.observation,
+            "observed_bytes": optional(current),
+            "delta_bytes": optional(current.map { $0 - r.initialBytes }),
+          ]
+        }
+        if args == ["session", "list"] {
+          emit([
+            "command": "session",
+            "sessions": try ScratchSession.recent().map {
+              summary($0, $0.finalBytes)
+            },
+          ])
+        }
+        guard args.count == 3 else {
+          fail("usage", "Use session begin FOLDER, status ID, finish ID or list.")
+        }
+        if args[1] == "begin" {
+          let r = try ScratchSession.begin(args[2])
+          emit(["command": "session", "session": summary(r, r.initialBytes)])
+        }
+        guard ["status", "finish"].contains(args[1]), let id = UUID(uuidString: args[2]) else {
+          fail("usage", "Expected status or finish and a session UUID.")
+        }
+        var r = try ScratchSession.load(id)
+        let value = try r.inspect(finish: args[1] == "finish")
+        emit(["command": "session", "session": summary(r, value)])
+      } catch { fail("unavailable", error.localizedDescription, 3) }
+    }
     if args.first == "inspect" {
       do {
         let report: Diagnosis

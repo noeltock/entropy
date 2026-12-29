@@ -48,3 +48,30 @@ check('show','--run',run,'E9999999',code=4,reason='unknown_id')
 for args in [('plan','E15'),('plan','--run',run,'-'),('plan','--run',run,'E1;echo'),('plan','--run',run,'E15','--force'),('clean',),('delete',),('list','--reviewable','--protected')]:
     check(*args,code=2,reason='usage')
 print("Passed JSON, status, filters, show, plan, rejection cases and no partial selection",run,len(items),len(available),len(protected))
+
+# Only the disposable test home may be used for session lifecycle fixtures.
+import os
+if 'ENTROPY_FIXTURE_HOME' in os.environ:
+    home = pathlib.Path(os.environ['ENTROPY_FIXTURE_HOME'])
+    scratch = home / 'scratch'
+    scratch.mkdir()
+    start = check('session', 'begin', str(scratch))['session']
+    sid = start['id']
+    assert 'folder' not in start and not start['cleanup_supported']
+    (scratch / 'test').write_bytes(os.urandom(65536))
+    observed = check('session', 'status', sid)['session']
+    assert observed['delta_bytes'] > 0 and observed['finished'] is None
+    end = check('session', 'finish', sid)['session']
+    assert end['finished'] and end['delta_bytes'] == observed['delta_bytes']
+    assert check('session', 'finish', sid)['session'] == end
+    assert check('session', 'list')['sessions'][0] == end
+    again = check('session', 'begin', str(scratch))['session']
+    scratch.rename(home / 'saved')
+    scratch.mkdir()
+    replaced = check('session', 'finish', again['id'])['session']
+    assert replaced['observation'] == 'replaced' and replaced['observed_bytes'] is None
+    alias = home / 'alias'
+    alias.symlink_to(scratch)
+    for invalid in [home, alias, home.parent]:
+        check('session','begin',str(invalid),code=3,reason='unavailable')
+    print('PASS session identity, allocation, redaction and immutable finish')
