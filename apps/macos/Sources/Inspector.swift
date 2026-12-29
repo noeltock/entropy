@@ -269,7 +269,8 @@ struct DiagnosticPlot: View {
                     : "Width by project · Area by folder"
               ).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
               Strata(
-                rows: strataRows, ids: measured, selected: pick, total: total, engine: overview
+                rows: strataRows, ids: measured, selected: pick, total: total, engine: overview,
+                projectMarks: page == .footprint
               ) { index in
                 let item = report.rows[index]
                 if overview {
@@ -361,10 +362,12 @@ struct DiagnosticPlot: View {
                   if page == .footprint || page == .orb
                     || (page == .regrowth && row.group.hasPrefix("Seen after"))
                   {
-                    Text(page == .orb ? row.engineLabel : row.group).font(.caption.monospacedDigit())
-                      .foregroundStyle(page == .orb ? engineColor(row.engineKind) : Color.secondary)
-                      .lineLimit(
-                        1)
+                    Text(page == .orb ? row.engineLabel : row.group).font(
+                      .caption.monospacedDigit()
+                    )
+                    .foregroundStyle(page == .orb ? engineColor(row.engineKind) : Color.secondary)
+                    .lineLimit(
+                      1)
                   }
                 }.frame(width: 210, alignment: .leading)
                 if page == .changes || page == .regrowth {
@@ -376,7 +379,8 @@ struct DiagnosticPlot: View {
                 VStack(alignment: .trailing, spacing: 3) {
                   Text(metric(row)).font(.callout.monospacedDigit())
                   if let age = row.recency {
-                    Text(age).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    Text(age).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                      .lineLimit(1)
                       .minimumScaleFactor(0.8)
                   }
                   if page == .regrowth, let latest = row.samples.last ?? nil {
@@ -485,8 +489,9 @@ struct DiagnosticPlot: View {
               Text(key).lineLimit(1).truncationMode(.middle)
               Spacer()
               Text(count == 1 ? "1 container" : "\(count) containers").foregroundStyle(.secondary)
-            }.font(.callout.monospacedDigit()).padding(.horizontal, 10).frame(height: 32).background(
-              .white.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
+            }.font(.callout.monospacedDigit()).padding(.horizontal, 10).frame(height: 32)
+              .background(
+                .white.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
           }
           .buttonStyle(.plain).help(key).frame(height: 39)
         }
@@ -547,6 +552,50 @@ struct DiagnosticPlot: View {
   }
 }
 
+// Load only small, local image files from the project the user chose to measure.
+private struct ProjectMark: View {
+  let folder: URL
+  @Local private var image: NSImage?
+  var body: some View {
+    Group {
+      if let image {
+        Image(nsImage: image).resizable().scaledToFit()
+      } else {
+        Image(systemName: "folder")
+      }
+    }.frame(width: 14, height: 14).accessibilityHidden(true)
+      .task(id: folder) {
+        image = nil
+        let root = folder
+        let bytes = await Task.detached(priority: .utility) { () -> Data? in
+          for name in [
+            "public/favicon.png", "favicon.png", "public/favicon.ico", "favicon.ico",
+            "app/icon.png",
+          ] {
+            let url = root.appendingPathComponent(name)
+            var info = stat()
+            guard url.resolvingSymlinksInPath().path == url.path,
+              lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_size > 0, info.st_size <= 524288,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let kind = CGImageSourceGetType(source) as String?,
+              ["public.png", "com.microsoft.ico"].contains(kind),
+              let icon = CGImageSourceCreateThumbnailAtIndex(
+                source, 0,
+                [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 32,
+                ] as CFDictionary)
+            else { continue }
+            return NSBitmapImageRep(cgImage: icon).representation(using: .png, properties: [:])
+          }
+          return nil
+        }.value
+        if !Task.isCancelled, let bytes { image = NSImage(data: bytes) }
+      }
+  }
+}
+
 struct Strata: View {
   let rows: [Finding], ids: [Int], selected: Int, total: Double
   var engine = false
@@ -566,6 +615,7 @@ struct Strata: View {
     }
     return Neon.series[i % Neon.series.count]
   }
+  var projectMarks = false
   var preview: ((Int) -> Void)? = nil
   @Environment(\.accessibilityReduceMotion) private var reduced
   let choose: (Int) -> Void
@@ -580,16 +630,31 @@ struct Strata: View {
           ForEach(groups.indices, id: \.self) { i in
             let group = groups[i]
             let key = gb(group.amount)
-            Color.clear.overlay(alignment: .leading) {
-              ViewThatFits(in: .horizontal) {
-                HStack { Text(group.name).fontWeight(.semibold); Spacer(); Text(key) }
-                Text(group.name).fixedSize()
-                Text(key).fixedSize()
-                Color.clear
-              }.font(.callout.monospacedDigit()).foregroundStyle(
-                shade(group.name, i)
-              ).padding(.horizontal, 4)
-            }.frame(width: ruler.size.width * group.amount / total).clipped()
+            let first = group.items[0]
+            Button {
+              choose(first)
+            } label: {
+              HStack(spacing: 4) {
+                if projectMarks && ruler.size.width * group.amount / total > 92 {
+                  ProjectMark(
+                    folder: URL(fileURLWithPath: rows[first].detail).deletingLastPathComponent())
+                }
+                ViewThatFits(in: .horizontal) {
+                  HStack {
+                    Text(group.name).fontWeight(.semibold).fixedSize()
+                    Spacer()
+                    Text(key).fixedSize()
+                  }
+                  Text(group.name).fixedSize()
+                  Text(key).fixedSize()
+                  Color.clear
+                }
+              }.font(.callout.monospacedDigit()).foregroundStyle(shade(group.name, i))
+                .padding(.horizontal, 3).frame(
+                  width: ruler.size.width * group.amount / total, alignment: .leading
+                )
+                .clipped().contentShape(Rectangle())
+            }.buttonStyle(.plain).help(group.name + " · " + key)
           }
         }
       }.frame(height: 15)
@@ -602,7 +667,12 @@ struct Strata: View {
           }
         }.frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading).clipped()
       }.frame(height: homeView ? 426 : 320)
-      .animation(reduced ? nil : .easeInOut(duration: 0.24), value: ids)
+        .task(id: hover) {
+          guard let hover, preview != nil else { return }
+          do { try await Task.sleep(for: .milliseconds(85)) } catch { return }
+          if ids.contains(hover) { preview?(hover) }
+        }
+        .animation(reduced ? nil : .easeInOut(duration: 0.24), value: ids)
       HStack {
         Text(
           rows[target].group == rows[target].name
@@ -631,26 +701,30 @@ struct Strata: View {
     } label: {
       ZStack(alignment: .topLeading) {
         RoundedRectangle(cornerRadius: 6).fill(
-          color.opacity((hover == cell.index ? 0.45 : 0.34) - Double(min(3,cell.rank)) * 0.06).gradient)
+          color.opacity((hover == cell.index ? 0.45 : 0.34) - Double(min(3, cell.rank)) * 0.06)
+            .gradient)
         if w > 118 && h > 92 {
           Canvas { ctx, size in
             for x in stride(from: 3.0, to: size.width, by: 5) {
               let depth = (0.12 + 0.07 * sin(x / 23)) * size.height
               for y in stride(from: 0.0, to: depth, by: 5) {
-                let dot = CGRect(x:x,y:size.height-y-3,width:1.5,height:1.5)
-                ctx.fill(Path(dot), with:.color(color.opacity(0.32*(1-y/depth))))
+                let dot = CGRect(x: x, y: size.height - y - 3, width: 1.5, height: 1.5)
+                ctx.fill(Path(dot), with: .color(color.opacity(0.32 * (1 - y / depth))))
               }
             }
           }.allowsHitTesting(false)
         }
-        if w > 90 && h > 44 {
+        if w > 56 && h > 48 {
           VStack(alignment: .leading, spacing: 3) {
-            Text(r.name).font(.system(size: w > 170 && h > 100 ? 19 : 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-            Text(gb(r.gbValue)).font(.body.monospacedDigit()).foregroundStyle(.white.opacity(0.84))
+            Text(r.name).font(
+              .system(size: w > 170 && h > 100 ? 19 : w > 90 ? 14 : 11, weight: .semibold)
+            ).lineLimit(1).truncationMode(.middle)
+            Text(gb(r.gbValue)).font(.system(size: w > 90 ? 13 : 11).monospacedDigit()).lineLimit(1)
+              .minimumScaleFactor(0.75).foregroundStyle(.white.opacity(0.84))
             if h > 75, w > 125, let age = r.recency {
               Text(age).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
-          }.padding(.horizontal, w > 170 ? 14 : 8).padding(.top, h > 100 ? 14 : 5)
+          }.padding(.horizontal, w > 170 ? 14 : w > 90 ? 8 : 4).padding(.top, h > 100 ? 14 : 5)
         } else if w > 29 && h > 19 {
           HStack(spacing: 3) {
             if w > 137 || (w > 96 && r.name.count < 6) {
@@ -664,13 +738,14 @@ struct Strata: View {
       }.font(.callout).frame(width: w, height: h, alignment: .topLeading).clipped()
         .overlay {
           RoundedRectangle(cornerRadius: 5).inset(by: 1.5).strokeBorder(
-            hover == cell.index ? color.opacity(0.75) : .white.opacity(active ? 0.1 : 0), lineWidth: 1)
+            hover == cell.index ? color.opacity(0.75) : .white.opacity(active ? 0.1 : 0),
+            lineWidth: 1)
         }
-        .overlay { RoundedRectangle(cornerRadius: 6).stroke(Neon.base,lineWidth:3) }
+        .overlay { RoundedRectangle(cornerRadius: 6).stroke(Neon.base, lineWidth: 3) }
         .contentShape(Rectangle())
     }.buttonStyle(.plain).accessibilityLabel(r.group + " / " + r.name + " · " + gb(r.gbValue))
       .help(r.group + " / " + r.name + " · " + gb(r.gbValue))
-      .onHover { over in if over { hover = cell.index; preview?(cell.index) } else if hover == cell.index { hover = nil }
+      .onHover { over in if over { hover = cell.index } else if hover == cell.index { hover = nil }
       }
   }
 }
@@ -710,7 +785,8 @@ struct FluxPlot: View {
       HStack {
         Text("Free space").font(.headline)
         Spacer()
-        Text("− consumed    + returned").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        Text("− consumed    + returned").font(.caption.monospacedDigit()).foregroundStyle(
+          .secondary)
       }
       VStack(spacing: 0) {
         ForEach(items.indices, id: \.self) { i in

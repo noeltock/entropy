@@ -23,10 +23,13 @@ struct QuickClean: View {
   @Local var failure = ""
   @Local var moving = false
   var body: some View {
-    Group {
+    VStack(spacing: 0) {
       if let ticket, !moving {
         TrashDialog(ticket: ticket) { approved in
-          guard approved else { m.cleanTarget = nil; return }
+          guard approved else {
+            m.cleanTarget = nil
+            return
+          }
           guard !moving else { return }
           moving = true
           Task {
@@ -34,8 +37,7 @@ struct QuickClean: View {
               let receipt = try await Task.detached { try Cleanup.apply(ticket) }.value
               m.cleanTarget = nil
               m.load()
-              if receipt.state == "trashed" { m.lastMove = receipt }
-              else { m.go(.receipts) }
+              if receipt.state == "trashed" { m.lastMove = receipt } else { m.go(.receipts) }
             } catch {
               self.ticket = nil
               failure = error.localizedDescription
@@ -47,7 +49,9 @@ struct QuickClean: View {
         VStack(alignment: .leading, spacing: 18) {
           Text(row.title).font(.title2.bold())
           if failure.isEmpty {
-            ProgressView(moving ? "Rechecking and moving to Trash…" : "Checking size, ownership and active use…")
+            ProgressView(
+              moving
+                ? "Rechecking and moving to Trash…" : "Checking size, ownership and active use…")
           } else {
             Text(failure).fixedSize(horizontal: false, vertical: true)
             Button("Close") { m.cleanTarget = nil }.keyboardShortcut(.cancelAction)
@@ -60,7 +64,8 @@ struct QuickClean: View {
         let checked = try await Task.detached { try Cleanup.prepare(run: run, ref: row.ref) }.value
         guard !Task.isCancelled, m.data.run == run, checked.key == row.key,
           [checked.path] == row.paths, checked.cost == row.cost,
-          Double(checked.kib) * 1024 / 1e9 == row.size else { throw Hold("Scan changed. Scan again.") }
+          Double(checked.kib) * 1024 / 1e9 == row.size
+        else { throw Hold("Scan changed. Scan again.") }
         ticket = checked
       } catch { failure = error.localizedDescription }
     }
@@ -68,10 +73,11 @@ struct QuickClean: View {
 }
 
 struct Review: View {
+  @Environment(\.accessibilityReduceMotion) private var reduced
   @ObservedObject var m: Store
   var body: some View {
     let rows = m.data.rows.filter(Cleanup.candidate).sorted { ($0.size ?? 0) > ($1.size ?? 0) }
-    let left = rows.compactMap(\.size).reduce(0,+)
+    let left = rows.compactMap(\.size).reduce(0, +)
     let moved = m.receipts.filter { $0.run == m.data.run && $0.state == "trashed" }
       .reduce(0.0) { $0 + Double($1.kib) * 1024 / 1e9 }
     VStack(alignment: .leading, spacing: 16) {
@@ -89,12 +95,14 @@ struct Review: View {
       }
       if left + moved > 0 { ProgressView(value: moved, total: left + moved).tint(jade) }
       if rows.isEmpty {
-        ContentUnavailableView("No eligible caches", systemImage: "checkmark.circle",
+        ContentUnavailableView(
+          "No eligible caches", systemImage: "checkmark.circle",
           description: Text("Scan again to find new package caches."))
       }
-      ForEach(rows) { row in ItemView(m:m,row:row) }
-      Text("Each folder is checked before it moves. Trash still uses disk space.").foregroundStyle(.secondary)
-    }
+      ForEach(rows) { row in ItemView(m: m, row: row) }
+      Text("Each folder is checked before it moves. Trash still uses disk space.").foregroundStyle(
+        .secondary)
+    }.animation(reduced ? nil : .easeOut(duration: 0.22), value: rows.map(\.id))
   }
 }
 
@@ -136,8 +144,9 @@ struct ItemView: View {
               }
             }
             if let time = row.modifiedAt, let age = elapsed(time) {
-              Text("Modified " + age).font(.caption.monospacedDigit()).foregroundStyle(.secondary).help(
-                "Latest observed folder or file modification · " + dateText(time))
+              Text("Modified " + age).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                .help(
+                  "Latest observed folder or file modification · " + dateText(time))
             }
             Text(row.why).font(.callout).foregroundStyle(.secondary).lineLimit(2)
               .multilineTextAlignment(.leading)
@@ -279,8 +288,11 @@ struct Evidence: View {
         Button("Close") { m.detail = nil }.keyboardShortcut(.cancelAction)
         Spacer()
         if Cleanup.candidate(row) {
-          Button("Clean…") { m.pendingClean = row; m.detail = nil }
-            .buttonStyle(.borderedProminent).disabled(m.working || m.measuring || !m.problem.isEmpty)
+          Button("Clean…") {
+            m.pendingClean = row
+            m.detail = nil
+          }
+          .buttonStyle(.borderedProminent).disabled(m.working || m.measuring || !m.problem.isEmpty)
         } else {
           Text(row.locked ? "Protected" : "Inspect only").foregroundStyle(.secondary)
         }

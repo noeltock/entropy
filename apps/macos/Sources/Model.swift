@@ -277,6 +277,7 @@ enum Page: String, CaseIterable, Identifiable {
   @Published var data = Snapshot()
   @Published var receipts: [Receipt] = []
   @Published var page = Page.overview
+  var chartOrigin: UnitPoint?
   @Published var storageScope: String?
   @Published var sourceRowID: String?
   @Published var atlasOrigin: (page: Page, scope: String?, folder: URL)?
@@ -366,6 +367,7 @@ enum Page: String, CaseIterable, Identifiable {
       """
   }
   func go(_ p: Page) {
+    if p != .overview { chartOrigin = nil }
     sourceRowID = nil
     atlasOrigin = nil
     storageScope = nil

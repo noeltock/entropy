@@ -53,21 +53,21 @@ struct TreeMap: View {
           }.labelsHidden().pickerStyle(.segmented).fixedSize()
         } else {
           Button("Measure private data") { m.measure() }.disabled(m.working || !m.problem.isEmpty)
-            .help("Read APFS allocation for reviewable worktrees only. Budget of 25 seconds.")
+            .help("Read APFS allocation for unprotected worktrees only. Budget of 25 seconds.")
         }
         Picker("Filter", selection: $filter) {
           Text("All").tag(0)
-          Text("Review").tag(1)
+          Text("Unprotected").tag(1)
           Text("Protected").tag(2)
         }.labelsHidden().pickerStyle(.segmented).fixedSize().disabled(privateView)
       }
       Text(
         privateView
-          ? "Area shows private file data in reviewable checkouts. Hard links are excluded. Recovery can still differ."
+          ? "Area shows private file data in unprotected checkouts. Hard links are excluded. Recovery can still differ."
           : "Area shows space used, including shared files. Measure private data to compare what each group uses exclusively."
       ).foregroundStyle(.secondary)
       HStack(spacing: 16) {
-        key("Review", reviewColor)
+        key("Unprotected", reviewColor)
         key("Protected", protectedColor)
         Spacer()
         let missing = trees.filter { amount($0) == nil }.count
@@ -77,7 +77,7 @@ struct TreeMap: View {
       let groups = measured
       let findings = groups.map { r in
         Finding(
-          name: r.title, group: r.owner, detail: r.locked ? "Protected" : "Review",
+          name: r.title, group: r.owner, detail: r.locked ? "Protected" : "Unprotected",
           gbValue: amount(r))
       }
       if !findings.isEmpty {

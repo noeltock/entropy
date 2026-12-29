@@ -52,7 +52,14 @@ struct Overview: View {
 
   func identity(_ item: Finding) -> String { item.sourceRowID ?? item.group }
   func drill(_ item: Finding) {
+    let rows = sources
+    let groups = StrataColumn.grouped(rows, ids: Array(rows.indices))
+    let total = groups.reduce(0.0) { $0 + $1.amount }
     open(item.group)
+    if let index = groups.firstIndex(where: { $0.name == item.group }), total > 0 {
+      let leading = groups.prefix(index).reduce(0.0) { $0 + $1.amount }
+      m.chartOrigin = UnitPoint(x: (leading + groups[index].amount / 2) / total, y: 0.45)
+    }
     m.sourceRowID = item.sourceRowID
   }
   func inspector(_ item: Finding, total: Double) -> some View {
@@ -62,8 +69,11 @@ struct Overview: View {
       Text(item.name).font(.title2.weight(.semibold)).lineLimit(3).truncationMode(.middle)
       Text(gb(item.gbValue)).font(.title3.monospacedDigit())
       if let age = item.recency { Text(age).foregroundStyle(.secondary) }
-      Text(((item.gbValue ?? 0) / total).formatted(.percent.precision(.fractionLength(1))) + " of chart")
-        .foregroundStyle(.secondary)
+      Text(
+        ((item.gbValue ?? 0) / total).formatted(.percent.precision(.fractionLength(1)))
+          + " of chart"
+      )
+      .foregroundStyle(.secondary)
       Divider()
       Text(item.group).font(.headline)
       Text(row?.why ?? "Allocated on this Mac. Guest layers and volumes can share storage.")
@@ -78,7 +88,7 @@ struct Overview: View {
   }
   var body: some View {
     let items = sources
-    let total = items.compactMap(\.gbValue).reduce(0,+)
+    let total = items.compactMap(\.gbValue).reduce(0, +)
     let index = items.firstIndex { identity($0) == pointed } ?? 0
     VStack(alignment: .leading, spacing: 18) {
       HStack(alignment: .firstTextBaseline) {
@@ -97,19 +107,22 @@ struct Overview: View {
         jump(.changes)
         jump(.footprint)
         jump(.atlas)
-        Button { m.go(.review) } label: {
+        Button {
+          m.go(.review)
+        } label: {
           Label("Clean up", systemImage: "bolt.fill")
         }.buttonStyle(.borderedProminent).tint(Neon.accent).disabled(m.data.run == 0)
       }
       if !items.isEmpty {
         HStack(alignment: .top, spacing: 16) {
-          Strata(rows: items, ids: Array(items.indices), selected: index, total: total, homeView:true,
+          Strata(
+            rows: items, ids: Array(items.indices), selected: index, total: total, homeView: true,
             preview: { pointed = identity(items[$0]) }
           ) { drill(items[$0]) }
           Divider()
           inspector(items[index], total: total)
-        }.fixedSize(horizontal:false,vertical:true)
-        .animation(reduced ? nil : .easeInOut(duration:0.24), value: items.map(identity))
+        }.fixedSize(horizontal: false, vertical: true)
+          .animation(reduced ? nil : .easeInOut(duration: 0.24), value: items.map(identity))
         Text("Measured sources may overlap. Free space is read separately from macOS.")
           .font(.caption).foregroundStyle(.secondary)
       }
@@ -117,7 +130,9 @@ struct Overview: View {
         Button(m.working ? "Scanning…" : "Scan Mac…") { m.confirming = true }
           .disabled(m.working || m.measuring).controlSize(.large)
       }
-      let missing = StorageGroup.groups(m.data.rows).filter { $0.unknown > 0 || ($0.size ?? 0) == 0 }
+      let missing = StorageGroup.groups(m.data.rows).filter {
+        $0.unknown > 0 || ($0.size ?? 0) == 0
+      }
       if !missing.isEmpty || space?.virtualDisk == nil {
         Menu("Outside the chart") {
           ForEach(missing) { item in Button(item.id) { open(item.id) } }
@@ -129,6 +144,6 @@ struct Overview: View {
         space = MacSpace.read()
         try? await Task.sleep(for: .seconds(30))
       }
-    }.onChange(of:m.receipts.count) { space = MacSpace.read() }
+    }.onChange(of: m.receipts.count) { space = MacSpace.read() }
   }
 }

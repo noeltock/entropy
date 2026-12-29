@@ -73,7 +73,7 @@ A session records the folder’s net allocation change, including other writers.
 
 Choose **Scan Mac**. Select a source in the chart to isolate it, or click a point to compare scans. In **Worktrees**, measure private storage before estimating how much space a checkout occupies on its own.
 
-Select one package cache and choose **Review plan → Check & move…**. Entropy checks the saved evidence, path, size, ownership, open files and recent changes. After you confirm the exact folder on your Mac, Entropy checks it again before moving it to Trash.
+In the source build, open **Clean up** and choose **Clean…** beside a package cache. Entropy checks the saved evidence, path, size, ownership, open files and recent changes. After you confirm the exact folder on your Mac, Entropy checks it again before moving it to Trash.
 
 The app and CLI support eligible npm, pip, Yarn, Bun and CocoaPods caches. Other findings stay available for inspection. You can copy a review request for an agent without moving anything.
 

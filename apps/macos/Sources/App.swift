@@ -113,11 +113,21 @@ struct Shell: View {
       VStack(spacing: 0) {
         if let receipt = m.lastMove {
           HStack {
-            Label(gb(Double(receipt.kib)*1024/1e9) + " moved to Trash", systemImage: "checkmark.circle.fill").foregroundStyle(jade)
+            Label(
+              gb(Double(receipt.kib) * 1024 / 1e9) + " moved to Trash",
+              systemImage: "checkmark.circle.fill"
+            ).foregroundStyle(jade)
             Spacer()
-            Button("Show in Trash") { NSWorkspace.shared.open(URL(fileURLWithPath: home.path + "/.Trash")) }
-            Button("Receipt") { m.go(.receipts); m.lastMove = nil }
-            Button { m.lastMove = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Dismiss")
+            Button("Open Trash") { NSWorkspace.shared.open(home.appendingPathComponent(".Trash")) }
+            Button("Receipt") {
+              m.go(.receipts)
+              m.lastMove = nil
+            }
+            Button {
+              m.lastMove = nil
+            } label: {
+              Image(systemName: "xmark")
+            }.accessibilityLabel("Dismiss")
           }.padding(12)
         }
         if searching {
@@ -204,7 +214,12 @@ struct Shell: View {
             maxWidth: 1220, alignment: .leading
           ).frame(maxWidth: .infinity)
         }.id(m.query.isEmpty ? m.page.rawValue : "search")
-          .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.985, anchor: .topLeading)))
+          .transition(
+            reduced
+              ? .identity
+              : .opacity.combined(
+                with: .scale(
+                  scale: m.chartOrigin == nil ? 0.99 : 0.94, anchor: m.chartOrigin ?? .center)))
         if !m.chosen.isEmpty && m.page != .overview && !m.page.diagnostic && m.data.run != 0
           && (m.page != .receipts || m.working)
         {
@@ -228,7 +243,9 @@ struct Shell: View {
               m.selected.isEmpty || m.working || m.measuring || !m.problem.isEmpty)
           }.foregroundStyle(.secondary).padding(.horizontal, 24).padding(.vertical, 12)
         }
-      }.animation(reduced ? nil : .easeOut(duration: 0.22), value: m.page).background(Neon.base.ignoresSafeArea()).navigationTitle(m.page.rawValue)
+      }.animation(reduced ? nil : .easeOut(duration: 0.22), value: m.page).background(
+        Neon.base.ignoresSafeArea()
+      ).navigationTitle(m.page.rawValue)
         .toolbar {
           ToolbarItemGroup {
             Button {
@@ -261,9 +278,15 @@ struct Shell: View {
       m.query = ""
     }
     .sheet(item: $m.cleanTarget) { row in QuickClean(m: m, row: row).preferredColorScheme(.dark) }
-    .sheet(item: $m.detail, onDismiss: {
-      if let row = m.pendingClean { m.pendingClean = nil; m.cleanTarget = row }
-    }) { r in Evidence(m: m, row: r).preferredColorScheme(.dark) }
+    .sheet(
+      item: $m.detail,
+      onDismiss: {
+        if let row = m.pendingClean {
+          m.pendingClean = nil
+          m.cleanTarget = row
+        }
+      }
+    ) { r in Evidence(m: m, row: r).preferredColorScheme(.dark) }
     .sheet(isPresented: $m.plan) { Plan(m: m).preferredColorScheme(.dark) }
     .sheet(isPresented: $m.report) {
       ScanReport(text: m.raw, run: m.data.run) { m.report = false }
@@ -298,8 +321,10 @@ struct Shell: View {
         Text(p.rawValue).font(.system(size: 14, weight: active ? .semibold : .regular))
         Spacer()
         let n =
-          p == .review ? m.data.rows.filter(Cleanup.candidate).count : p == .files && m.storageScope != nil
-          ? 0 : p == .trees ? m.data.rows.filter(\.tree).count : m.list(p).count
+          p == .review
+          ? m.data.rows.filter(Cleanup.candidate).count
+          : p == .files && m.storageScope != nil
+            ? 0 : p == .trees ? m.data.rows.filter(\.tree).count : m.list(p).count
         if n > 0 {
           Text("\(n)").font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
