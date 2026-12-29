@@ -24,7 +24,7 @@ entropy --help
 Build locally with macOS 26 and Xcode 26. The build signs the app locally for this Mac.
 
 ```sh
-git clone --branch v0.4 https://github.com/noeltock/entropy.git
+git clone --branch main https://github.com/noeltock/entropy.git
 cd entropy
 make install
 make install-check
@@ -33,6 +33,36 @@ open ~/Applications/Entropy.app
 
 The command lives at `~/.local/bin/entropy`. Add `~/.local/bin` to your shell’s PATH if needed. The app and CLI share a scanner and local receipts. Installing them leaves your agent skills alone.
 
+## Where did my disk space go?
+
+**Available in the source build on main.** The downloadable 0.4 release has the original Disk changes list. Build from source for the waterfall, private cache measurements and agent session receipts.
+
+Open **Disk changes** after two scans. Pick an earlier scan to compare with the latest one. The waterfall shows free space before and after, the change in allocated swap, the net effect of matched folders and an unexplained balance. Hatching marks the part the measurements cannot account for. The app reads saved snapshots on demand. There’s no background monitor.
+
+In the waterfall, a negative number consumes free space. In the folder list, a positive number means a folder grew. The list can include overlapping paths. The waterfall counts each matched directory once, excludes nested paths and skips changed, missing or ambiguous targets. Shared blocks and other activity can still skew estimates. A missing swap measurement stays unknown.
+
+```sh
+entropy inspect changes
+entropy inspect changes --since RUN
+```
+
+Replace `RUN` with an earlier scan ID from the same Mac. The JSON includes the two scan IDs in `diagnosis.dates`. When both reports are available, `diagnosis.flux` includes the signed effects in decimal GB and the keys used in the calculation.
+
+## How much data did an agent leave behind?
+
+In the source build, declare one existing local scratch directory under your home folder before the agent starts work. Use a dedicated directory for each session.
+
+```sh
+entropy session begin "$HOME/dev/example/scratch"
+entropy session status ID
+entropy session finish ID
+entropy session list
+```
+
+Replace `ID` with the UUID returned by `begin`. Status measures the folder again while the session is open. Finish records one final observation. **Receipts → Agent sessions** compares the recorded sizes. List reads saved records without walking the folders. An open record has no final measurement.
+
+A session records the folder’s net allocation change, including other writers. It cannot tell who wrote a file, how large the folder got between checks or what is safe to delete. Missing and replaced folders have no final size. Paths stay in local receipts. The session commands don’t read conversations or remove files.
+
 ## Which caches can I safely move to Trash?
 
 Choose **Scan Mac**. Select a source in the chart to isolate it, or click a point to compare scans. In **Worktrees**, measure private storage before estimating how much space a checkout occupies on its own.
@@ -40,6 +70,8 @@ Choose **Scan Mac**. Select a source in the chart to isolate it, or click a poin
 Select one package cache and choose **Review plan → Check & move…**. Entropy checks the saved evidence, path, size, ownership, open files and recent changes. After you confirm the exact folder on your Mac, Entropy checks it again before moving it to Trash.
 
 The app and CLI support eligible npm, pip, Yarn, Bun and CocoaPods caches. Other findings stay available for inspection. You can copy a review request for an agent without moving anything.
+
+The source build also reports APFS private file data during the live check when available. The receipt separates this estimate from the observed change in free space during the move. Concurrent activity can change that number in either direction.
 
 **Trash still uses disk space.** Receipts show the original location, the Trash destination when available and observed free space. Restore an item from Trash if needed. Entropy never empties Trash.
 
