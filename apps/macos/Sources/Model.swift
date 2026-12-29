@@ -232,6 +232,7 @@ struct Snapshot {
 }
 
 enum Page: String, CaseIterable, Identifiable {
+  case overview = "This Mac"
   case review = "Review"
   case growth = "Growth"
   case receipts = "Receipts"
@@ -249,6 +250,7 @@ enum Page: String, CaseIterable, Identifiable {
   var id: Self { self }
   var glyph: String {
     switch self {
+    case .overview: "laptopcomputer"
     case .orb: "shippingbox"
     case .changes: "chart.bar.xaxis"
     case .footprint: "folder"
@@ -267,7 +269,8 @@ enum Page: String, CaseIterable, Identifiable {
 @MainActor final class Store: ObservableObject {
   @Published var data = Snapshot()
   @Published var receipts: [Receipt] = []
-  @Published var page = Page.review
+  @Published var page = Page.overview
+  @Published var storageScope: String?
   @Published var query = ""
   @Published var chosen = Set<String>()
   @Published var detail: Row?
@@ -341,12 +344,16 @@ enum Page: String, CaseIterable, Identifiable {
       """
   }
   func go(_ p: Page) {
+    storageScope = nil
     page = p
     query = ""
     detail = nil
   }
   func list(_ p: Page) -> [Row] {
-    data.rows.filter { r in
+    if p == .files, let storageScope {
+      return StorageGroup.groups(data.rows).first { $0.id == storageScope }?.rows ?? []
+    }
+    return data.rows.filter { r in
       switch p {
       case .files: return !r.tree && !r.runtime && !r.held
       case .trees: return r.tree && !r.held
@@ -407,7 +414,7 @@ enum Page: String, CaseIterable, Identifiable {
         raw = result.1
         load()
         if problem.isEmpty && !raw.isEmpty && data.run > 0 {
-          go(.review)
+          go(.overview)
           completedScan = data.run
         }
       } else {

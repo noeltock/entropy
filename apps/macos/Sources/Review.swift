@@ -103,6 +103,10 @@ struct ItemView: View {
                   "Agent row ID for scan " + String(m.data.run))
               }
             }
+            if let time = row.modifiedAt, let age = elapsed(time) {
+              Text("Modified " + age).font(.caption.monospaced()).foregroundStyle(.secondary).help(
+                "Latest observed folder or file modification · " + dateText(time))
+            }
             Text(row.why).font(.callout).foregroundStyle(.secondary).lineLimit(2)
               .multilineTextAlignment(.leading)
           }
@@ -129,7 +133,9 @@ struct ItemView: View {
         }.contentShape(Rectangle())
       }.buttonStyle(.plain)
     }.padding(.horizontal, 9).padding(.vertical, 10).background(
-      m.chosen.contains(row.id) ? Neon.highlight.opacity(0.11) : Color.primary.opacity(over ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 9)
+      m.chosen.contains(row.id)
+        ? Neon.highlight.opacity(0.11) : Color.primary.opacity(over ? 0.055 : 0),
+      in: RoundedRectangle(cornerRadius: 9)
     ).focusEdge(m.chosen.contains(row.id)).onHover { over = $0 }
       .overlay(alignment: .bottom) { Divider().padding(.leading, 35) }
   }
@@ -157,7 +163,8 @@ struct Inventory: View {
         }
       }
     VStack(alignment: .leading, spacing: 12) {
-      Text(m.query.isEmpty ? m.page.rawValue : "Search results").font(.largeTitle.bold())
+      Text(m.query.isEmpty ? (m.storageScope ?? m.page.rawValue) : "Search results").font(
+        .largeTitle.bold())
       Text(m.query.isEmpty ? desc : "\(all.count) matches across the saved scan").foregroundStyle(
         .secondary)
       if all.isEmpty { ContentUnavailableView("No matching items", systemImage: "magnifyingglass") }

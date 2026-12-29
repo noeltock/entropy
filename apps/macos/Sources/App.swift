@@ -17,9 +17,12 @@ import SwiftUI
           .disabled(m.selected.isEmpty || m.working || m.measuring || !m.problem.isEmpty)
       }
       CommandMenu("Navigate") {
-        ForEach(Array(Page.allCases.prefix(9).enumerated()), id: \.offset) { i, p in
+        ForEach(
+          Array(Page.allCases.filter { $0 != .overview }.prefix(9).enumerated()), id: \.offset
+        ) { i, p in
           Button(p.rawValue) { m.go(p) }.keyboardShortcut(KeyEquivalent(Character(String(i + 1))))
         }
+        Button("This Mac") { m.go(.overview) }.keyboardShortcut("0")
         Divider()
         Button("Reload saved scan") { m.load() }.keyboardShortcut("r").disabled(
           m.working || m.measuring)
@@ -76,14 +79,10 @@ struct Shell: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 0) {
           Brand().padding(.leading, 10).padding(.top, 7).padding(.bottom, 16)
-          ForEach([Page.review, .growth, .receipts]) { p in nav(p) }
-          Text("Inspect").font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(
-            .leading, 12
-          ).padding(.top, 22).padding(.bottom, 6)
-          ForEach([Page.files, .trees, .process, .held]) { p in nav(p) }
-          Text("Diagnose").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
-            .padding(.leading, 12).padding(.top, 16).padding(.bottom, 6)
-          ForEach(Page.diagnostics) { p in nav(p) }
+          nav(.overview)
+          section("Storage", [.files, .atlas, .footprint, .trees, .orb])
+          section("Activity", [.changes, .growth, .regrowth, .process])
+          section("Cleanup", [.review, .held, .receipts])
           Spacer()
           if !m.raw.isEmpty {
             Button("Full scan report") { m.report = true }.buttonStyle(.link).padding(10)
@@ -144,9 +143,28 @@ struct Shell: View {
             .background(jade.opacity(0.065), in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 24).padding(.top, 12)
         }
+        if m.page != .overview && m.query.isEmpty {
+          HStack {
+            Button("This Mac") { m.go(.overview) }.buttonStyle(.link).keyboardShortcut("[")
+            Image(systemName: "chevron.right").font(.caption2)
+            if let scope = m.storageScope {
+              Button("Storage") { m.go(.files) }.buttonStyle(.link)
+              Image(systemName: "chevron.right").font(.caption2)
+              Text(scope)
+            } else {
+              Text(m.page.rawValue)
+            }
+            Spacer()
+            if !m.page.diagnostic, let age = elapsed(m.data.run) {
+              Text("Scanned " + age).monospacedDigit()
+            }
+          }.font(.callout).foregroundStyle(.secondary).padding(.horizontal, 30).padding(.top, 12)
+        }
         ScrollView {
           Group {
-            if m.page.diagnostic && m.query.isEmpty {
+            if m.page == .overview && m.query.isEmpty {
+              Overview(m: m)
+            } else if m.page.diagnostic && m.query.isEmpty {
               Inspector(m: m, page: m.page).id(m.page)
             } else if m.working && m.data.run == 0 {
               ProgressView("Scanning this Mac…").frame(maxWidth: .infinity).padding(.top, 80)
@@ -172,7 +190,9 @@ struct Shell: View {
             maxWidth: 1220, alignment: .leading
           ).frame(maxWidth: .infinity)
         }.id(m.query.isEmpty ? m.page.rawValue : "search")
-        if !m.page.diagnostic && m.data.run != 0 && (m.page != .receipts || m.working) {
+        if m.page != .overview && !m.page.diagnostic && m.data.run != 0
+          && (m.page != .receipts || m.working)
+        {
           Divider()
           HStack(spacing: 12) {
             if m.working {
@@ -221,7 +241,7 @@ struct Shell: View {
       }
     }
     .onChange(of: m.page) {
-      if m.page != .review { m.completedScan = nil }
+      if m.page != .overview { m.completedScan = nil }
       searching = false
       m.query = ""
     }
@@ -241,6 +261,13 @@ struct Shell: View {
       }
     }
   }
+  func section(_ title: String, _ pages: [Page]) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 12)
+        .padding(.top, 16).padding(.bottom, 6)
+      ForEach(pages) { p in nav(p) }
+    }
+  }
   func nav(_ p: Page) -> some View {
     let active = p == m.page
     return Button {
@@ -252,7 +279,9 @@ struct Shell: View {
         ).frame(width: 19)
         Text(p.rawValue).font(.system(size: 14, weight: active ? .semibold : .regular))
         Spacer()
-        let n = p == .trees ? m.data.rows.filter(\.tree).count : m.list(p).count
+        let n =
+          p == .files && m.storageScope != nil
+          ? 0 : p == .trees ? m.data.rows.filter(\.tree).count : m.list(p).count
         if n > 0 {
           Text("\(n)").font(.system(size: 12, weight: .medium, design: .monospaced))
             .foregroundStyle(.secondary)

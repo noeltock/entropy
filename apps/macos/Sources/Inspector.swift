@@ -302,6 +302,9 @@ struct DiagnosticPlot: View {
               "\(r.group)  ·  \(gb(measured.reduce(0,+))) across \(measured.count) of \(items.count) folders measured"
             ).font(.callout.monospaced())
           }
+          if let age = r.recency {
+            Text(age).font(.callout.monospaced()).foregroundStyle(.secondary)
+          }
           Text(r.detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
           if page == .atlas || page == .footprint {
             Button(
@@ -347,6 +350,10 @@ struct DiagnosticPlot: View {
                 chart(row, maxSize, i)
                 VStack(alignment: .trailing, spacing: 3) {
                   Text(metric(row)).font(.callout.monospaced())
+                  if let age = row.recency {
+                    Text(age).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                      .minimumScaleFactor(0.8)
+                  }
                   if page == .regrowth, let latest = row.samples.last ?? nil {
                     Text(gb(latest) + " now").font(.caption.monospaced()).foregroundStyle(
                       .secondary)
