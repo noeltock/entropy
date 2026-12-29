@@ -97,6 +97,14 @@ struct Row: Identifiable {
 struct Snapshot {
   var run = 0, host = "", free: Double?, swap: Double?, times: [Int] = [],
     values: [String: [Int: Double]] = [:], rows: [Row] = [], notes: [String] = []
+  func excludingMoves(_ receipts: [Receipt]) -> Snapshot {
+    var result = self
+    let moves = receipts.filter { $0.state == "trashed" && $0.run == run }
+    result.rows.removeAll { row in
+      moves.contains { $0.ref == row.ref && row.paths == [$0.path] }
+    }
+    return result
+  }
   var picks: [Row] {
     rows.filter { $0.rank != nil && !$0.locked }.sorted { ($0.rank ?? 9) < ($1.rank ?? 9) }
   }
@@ -233,7 +241,7 @@ struct Snapshot {
 
 enum Page: String, CaseIterable, Identifiable {
   case overview = "This Mac"
-  case review = "Review"
+  case review = "Clean up"
   case growth = "Growth"
   case receipts = "Receipts"
   case files = "Storage"
@@ -256,7 +264,7 @@ enum Page: String, CaseIterable, Identifiable {
     case .footprint: "folder"
     case .regrowth: "square.grid.3x3"
     case .atlas: "rectangle.3.group"
-    case .review: "tray"
+    case .review: "bolt.fill"
     case .growth: "chart.xyaxis.line"
     case .receipts: "clock.arrow.circlepath"
     case .files: "internaldrive"
@@ -286,6 +294,9 @@ enum Page: String, CaseIterable, Identifiable {
   @Published var query = ""
   @Published var chosen = Set<String>()
   @Published var detail: Row?
+  @Published var cleanTarget: Row?
+  @Published var lastMove: Receipt?
+  var pendingClean: Row?
   @Published var plan = false
   @Published var confirming = false
   @Published var working = false
@@ -391,7 +402,7 @@ enum Page: String, CaseIterable, Identifiable {
         problem = ""
         return
       }
-      let fresh = try Snapshot.read()
+      let fresh = try Snapshot.read().excludingMoves(receipts)
       if fresh.run != data.run || fresh.rows.map(\.id) != data.rows.map(\.id) {
         completedScan = nil
         allocation = [:]

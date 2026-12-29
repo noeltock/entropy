@@ -13,7 +13,7 @@ import SwiftUI
           NSPasteboard.general.clearContents()
           NSPasteboard.general.setString(Store.helper + " status", forType: .string)
         }
-        Button("Review selection…") { m.plan = true }
+        Button("Selection…") { m.plan = true }
           .disabled(m.selected.isEmpty || m.working || m.measuring || !m.problem.isEmpty)
       }
       CommandMenu("Navigate") {
@@ -110,6 +110,15 @@ struct Shell: View {
           min: 185, ideal: 204, max: 245)
     } detail: {
       VStack(spacing: 0) {
+        if let receipt = m.lastMove {
+          HStack {
+            Label(gb(Double(receipt.kib)*1024/1e9) + " moved to Trash", systemImage: "checkmark.circle.fill").foregroundStyle(jade)
+            Spacer()
+            Button("Show in Trash") { NSWorkspace.shared.open(URL(fileURLWithPath: home.path + "/.Trash")) }
+            Button("Receipt") { m.go(.receipts); m.lastMove = nil }
+            Button { m.lastMove = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("Dismiss")
+          }.padding(12)
+        }
         if searching {
           HStack {
             Image(systemName: "magnifyingglass")
@@ -194,7 +203,7 @@ struct Shell: View {
             maxWidth: 1220, alignment: .leading
           ).frame(maxWidth: .infinity)
         }.id(m.query.isEmpty ? m.page.rawValue : "search")
-        if m.page != .overview && !m.page.diagnostic && m.data.run != 0
+        if !m.chosen.isEmpty && m.page != .overview && !m.page.diagnostic && m.data.run != 0
           && (m.page != .receipts || m.working)
         {
           Divider()
@@ -204,13 +213,13 @@ struct Shell: View {
               Text("Scanning with Entropy…")
             } else if m.chosen.isEmpty {
               Image(systemName: "info.circle")
-              Text("Review first. Moving a cache to Trash requires confirmation.").font(.callout)
+              Text("Select items to copy a request for your agent.").font(.callout)
             } else {
               Text("\(m.selected.count) selected").fontWeight(.semibold)
               Button("Clear selection") { m.chosen = [] }.buttonStyle(.link)
             }
             Spacer()
-            Button("Review plan…") { m.plan = true }.tint(Neon.accent).keyboardShortcut(
+            Button("Selection…") { m.plan = true }.tint(Neon.accent).keyboardShortcut(
               .return, modifiers: .command
             )
             .buttonStyle(.borderedProminent).disabled(
@@ -249,7 +258,10 @@ struct Shell: View {
       searching = false
       m.query = ""
     }
-    .sheet(item: $m.detail) { r in Evidence(m: m, row: r).preferredColorScheme(.dark) }
+    .sheet(item: $m.cleanTarget) { row in QuickClean(m: m, row: row).preferredColorScheme(.dark) }
+    .sheet(item: $m.detail, onDismiss: {
+      if let row = m.pendingClean { m.pendingClean = nil; m.cleanTarget = row }
+    }) { r in Evidence(m: m, row: r).preferredColorScheme(.dark) }
     .sheet(isPresented: $m.plan) { Plan(m: m).preferredColorScheme(.dark) }
     .sheet(isPresented: $m.report) {
       ScanReport(text: m.raw, run: m.data.run) { m.report = false }
@@ -284,7 +296,7 @@ struct Shell: View {
         Text(p.rawValue).font(.system(size: 14, weight: active ? .semibold : .regular))
         Spacer()
         let n =
-          p == .files && m.storageScope != nil
+          p == .review ? m.data.rows.filter(Cleanup.candidate).count : p == .files && m.storageScope != nil
           ? 0 : p == .trees ? m.data.rows.filter(\.tree).count : m.list(p).count
         if n > 0 {
           Text("\(n)").font(.system(size: 12, weight: .medium))

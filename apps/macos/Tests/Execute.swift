@@ -12,6 +12,7 @@ import Foundation
     precondition(home.deletingLastPathComponent().lastPathComponent.hasPrefix("cache-test."))
     precondition(r.paths == [cache.path])
     let check = {try Cleanup.prepare(run:s.run,ref:r.ref)}
+    precondition(Cleanup.candidate(r))
     let ticket = try check()
     let file = try FileHandle(forReadingFrom:example)
     blocked {_ = try check()}
@@ -26,6 +27,13 @@ import Foundation
     blocked {_ = try Cleanup.apply(mismatch)}
     precondition(fm.fileExists(atPath:example.path))
     let result = try Cleanup.apply(ticket)
+    precondition(!s.excludingMoves([result]).rows.contains { $0.id == r.id })
+    var later = s
+    later.run += 1
+    precondition(later.excludingMoves([result]).rows.contains { $0.id == r.id })
+    var pending = result
+    pending.state = "pending"
+    precondition(s.excludingMoves([pending]).rows.contains { $0.id == r.id })
     precondition(result.privateBytes == ticket.privateBytes)
     precondition(result.observedDelta == result.after! - result.before!)
     precondition(result.state == "trashed" && !fm.fileExists(atPath:cache.path))

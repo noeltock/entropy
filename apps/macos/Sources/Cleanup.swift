@@ -57,6 +57,9 @@ enum Cleanup {
     "path:bun": [".bun/install/cache"],
     "path:cocoapods": ["Library/Caches/CocoaPods"],
   ]
+  static func candidate(_ row: Row) -> Bool {
+    supports(row) && row.includedIn == nil && (row.size ?? 0) > 0
+  }
   static func supports(_ row: Row) -> Bool {
     guard !row.locked, row.category == "caches", row.paths.count == 1,
       let paths = locations[row.key]

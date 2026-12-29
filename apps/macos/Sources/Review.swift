@@ -1,70 +1,100 @@
 import SwiftUI
 
+struct CleanButton: View {
+  @ObservedObject var m: Store
+  let row: Row
+  var body: some View {
+    if Cleanup.candidate(row) {
+      Button("Clean…") {
+        m.detail = nil
+        m.cleanTarget = row
+      }.buttonStyle(.borderedProminent).tint(Neon.accent)
+        .disabled(m.working || m.measuring || !m.problem.isEmpty || m.cleanTarget != nil)
+        .help("Check " + row.title + " for active use before moving it to Trash")
+        .accessibilityLabel("Clean " + row.title)
+    }
+  }
+}
+
+struct QuickClean: View {
+  @ObservedObject var m: Store
+  let row: Row
+  @Local var ticket: Ticket?
+  @Local var failure = ""
+  @Local var moving = false
+  var body: some View {
+    Group {
+      if let ticket, !moving {
+        TrashDialog(ticket: ticket) { approved in
+          guard approved else { m.cleanTarget = nil; return }
+          guard !moving else { return }
+          moving = true
+          Task {
+            do {
+              let receipt = try await Task.detached { try Cleanup.apply(ticket) }.value
+              m.cleanTarget = nil
+              m.load()
+              if receipt.state == "trashed" { m.lastMove = receipt }
+              else { m.go(.receipts) }
+            } catch {
+              self.ticket = nil
+              failure = error.localizedDescription
+              moving = false
+            }
+          }
+        }
+      } else {
+        VStack(alignment: .leading, spacing: 18) {
+          Text(row.title).font(.title2.bold())
+          if failure.isEmpty {
+            ProgressView(moving ? "Rechecking and moving to Trash…" : "Checking size, ownership and active use…")
+          } else {
+            Text(failure).fixedSize(horizontal: false, vertical: true)
+            Button("Close") { m.cleanTarget = nil }.keyboardShortcut(.cancelAction)
+          }
+        }.padding(24).frame(width: 476, alignment: .leading).modifier(DialogChrome(tint: jade))
+      }
+    }.interactiveDismissDisabled(moving).task {
+      let run = m.data.run
+      do {
+        let checked = try await Task.detached { try Cleanup.prepare(run: run, ref: row.ref) }.value
+        guard !Task.isCancelled, m.data.run == run, checked.key == row.key,
+          [checked.path] == row.paths, checked.cost == row.cost,
+          Double(checked.kib) * 1024 / 1e9 == row.size else { throw Hold("Scan changed. Scan again.") }
+        ticket = checked
+      } catch { failure = error.localizedDescription }
+    }
+  }
+}
+
 struct Review: View {
   @ObservedObject var m: Store
   var body: some View {
-    VStack(alignment: .leading, spacing: 21) {
-      HStack(alignment: .center) {
-        VStack(alignment: .leading, spacing: 5) {
-          HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Text(gb(m.free)).font(.system(size: 34, weight: .semibold))
-              .monospacedDigit()
-            Text("free now").font(.system(size: 21, weight: .medium)).foregroundStyle(.secondary)
-          }
-          if let top = m.data.changes.first, top.1 > 0.001 {
-            Text("\(sourceName(top.0)) grew by \(gb(top.1)) between the last two scans.")
-              .foregroundStyle(.secondary)
-          }
-        }
+    let rows = m.data.rows.filter(Cleanup.candidate).sorted { ($0.size ?? 0) > ($1.size ?? 0) }
+    let left = rows.compactMap(\.size).reduce(0,+)
+    let moved = m.receipts.filter { $0.run == m.data.run && $0.state == "trashed" }
+      .reduce(0.0) { $0 + Double($1.kib) * 1024 / 1e9 }
+    VStack(alignment: .leading, spacing: 16) {
+      HStack {
+        Text("Clean up").font(.largeTitle.bold())
         Spacer()
-        Button {
-          m.go(.growth)
-        } label: {
-          Label("Explore growth", systemImage: "chart.xyaxis.line")
-        }.controlSize(.large)
+        Button("Receipts") { m.go(.receipts) }
+        Button("Protected items") { m.go(.held) }
       }
-      Landscape(m: m)
-      VStack(alignment: .leading, spacing: 5) {
-        HStack {
-          Text("Recommended").font(.title2.weight(.semibold))
-          Spacer()
-          Text("Saved scan · \(dateText(m.data.run))").font(
-            .system(size: 11.5)
-          ).foregroundStyle(.secondary)
-        }
-        if m.data.picks.isEmpty {
-          Text("No measured cache met Entropy’s recommendation checks.").foregroundStyle(.secondary)
-            .padding(.vertical, 10)
-        }
-        ForEach(m.data.picks) { r in ItemView(m: m, row: r) }
-      }
-      VStack(alignment: .leading, spacing: 6) {
-        HStack {
-          Text("Needs a closer look").font(.title2.weight(.semibold))
-          Spacer()
-          Button("All storage") { m.go(.files) }.buttonStyle(.plain).foregroundStyle(
-            Color(0x73F4C1))
-        }
-        ForEach(
-          Array(
-            m.data.rows.filter {
-              !$0.locked && $0.rank == nil
-                && ($0.key == "path:claude-scratch" || $0.tree || $0.key == "path:playwright")
-            }.sorted { priority($0) < priority($1) }.prefix(3))
-        ) { r in ItemView(m: m, row: r) }
-      }
-      HStack(spacing: 10) {
-        Image(systemName: "lock.shield").font(.title2)
-        Text(
-          "Protected items stay out of the plan. Active sessions and shared files need separate checks."
-        )
+      HStack(alignment: .firstTextBaseline) {
+        Text(gb(left)).font(.system(size: 30, weight: .semibold)).monospacedDigit()
+        Text("in package caches").foregroundStyle(.secondary)
         Spacer()
-        Button("See protected") { m.go(.held) }.fixedSize()
-      }.foregroundStyle(.secondary)
+        Text(gb(moved) + " moved to Trash").foregroundStyle(jade).monospacedDigit()
+      }
+      if left + moved > 0 { ProgressView(value: moved, total: left + moved).tint(jade) }
+      if rows.isEmpty {
+        ContentUnavailableView("No eligible caches", systemImage: "checkmark.circle",
+          description: Text("Scan again to find new package caches."))
+      }
+      ForEach(rows) { row in ItemView(m:m,row:row) }
+      Text("Each folder is checked before it moves. Trash still uses disk space.").foregroundStyle(.secondary)
     }
-  }
-  func priority(_ r: Row) -> Double {
-    r.key == "path:claude-scratch" ? -1000 : r.tree ? -1 - (r.size ?? 0) : 0
   }
 }
 
@@ -79,7 +109,9 @@ struct ItemView: View {
   }
   var body: some View {
     HStack(spacing: 11) {
-      if !row.locked {
+      if m.page == .review && m.query.isEmpty {
+        EmptyView()
+      } else if !row.locked {
         Toggle(
           "Select \(row.title)",
           isOn: Binding(get: { m.chosen.contains(row.id) }, set: { _ in m.toggle(row) })
@@ -132,6 +164,7 @@ struct ItemView: View {
             .tertiary)
         }.contentShape(Rectangle())
       }.buttonStyle(.plain)
+      CleanButton(m: m, row: row)
     }.padding(.horizontal, 9).padding(.vertical, 10).background(
       m.chosen.contains(row.id)
         ? Neon.highlight.opacity(0.11) : Color.primary.opacity(over ? 0.055 : 0),
@@ -217,7 +250,7 @@ struct Evidence: View {
             }
             Spacer()
             measure(
-              "Review",
+              "Status",
               row.locked
                 ? (row.runtime && !row.held ? "View only" : "Protected")
                 : row.rank != nil ? "Recommended" : "Manual")
@@ -245,11 +278,11 @@ struct Evidence: View {
       HStack {
         Button("Close") { m.detail = nil }.keyboardShortcut(.cancelAction)
         Spacer()
-        if !row.locked {
-          Button(m.chosen.contains(row.id) ? "Remove from plan" : "Add to plan") {
-            m.toggle(row)
-            m.detail = nil
-          }.buttonStyle(.borderedProminent).disabled(m.working || !m.problem.isEmpty)
+        if Cleanup.candidate(row) {
+          Button("Clean…") { m.pendingClean = row; m.detail = nil }
+            .buttonStyle(.borderedProminent).disabled(m.working || m.measuring || !m.problem.isEmpty)
+        } else {
+          Text(row.locked ? "Protected" : "Inspect only").foregroundStyle(.secondary)
         }
       }
     }.padding(25).frame(width: 610, height: 525).modifier(DialogChrome(tint: purple))
@@ -258,7 +291,7 @@ struct Evidence: View {
     VStack(alignment: .leading, spacing: 4) {
       Text(label).font(.callout).foregroundStyle(.secondary)
       Text(val).font(
-        label == "Review"
+        label == "Status"
           ? .title3.weight(.semibold) : .system(size: 15, weight: .semibold))
     }
   }
@@ -282,13 +315,13 @@ struct Plan: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 15) {
       DialogHeader(
-        symbol: "checklist", title: "Review plan",
+        symbol: "checklist", title: "Selection",
         subtitle:
           "\(m.selected.count) selected  ·  \(dateText(m.data.run))  ·  Run \(String(m.data.run))")
       Text(
         eligible
           ? "Check for changes and active use first. You’ll confirm the exact folder before it moves."
-          : "Review only. For cleanup, select one supported package cache at a time. You can copy this plan for your agent."
+          : "For cleanup, select one supported package cache at a time. You can copy this plan for your agent."
       )
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
