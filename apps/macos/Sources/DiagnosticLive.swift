@@ -108,11 +108,11 @@ extension Diagnosis {
           gbValue: unique))
     }
     let layers = size(payload["LayersSize"])
-    if complete, let layers, layers - uniqueTotal > 0.0000000005 {
+    if let layers, layers - uniqueTotal > 0.0000000005 {
       rows.append(
         Finding(
-          name: "Shared image layers", group: "Image",
-          detail: "Engine layer total minus unique image bytes. Counted once across images.",
+          name: complete ? "Shared image layers" : "Shared or unassigned layers", group: "Image",
+          detail: "Engine layer total minus known unique bytes. Counted once across images.",
           gbValue: layers - uniqueTotal))
     }
     for item in records("BuildCache") where item["Shared"] as? Bool == false {
@@ -126,8 +126,9 @@ extension Diagnosis {
       scope: "OrbStack",
       note:
         "Engine estimates exclude shared build cache. The Mac virtual disk includes guest data and is shown separately."
-        + (complete && (layers ?? -1) >= uniqueTotal - 0.0000000005
-          ? "" : " Shared image total unavailable."),
+        + ((layers ?? -1) < uniqueTotal - 0.0000000005
+          ? " Shared image total unavailable."
+          : complete ? "" : " Unassigned image bytes are grouped with shared layers."),
       rows: hostRows + rows.sorted { ($0.gbValue ?? -1) > ($1.gbValue ?? -1) })
   }
 

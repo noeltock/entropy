@@ -51,6 +51,13 @@ import Foundation
     precondition(project.rows.count == 2 && project.rows.allSatisfy { $0.gbValue != nil })
     precondition((try? Diagnosis.folders(home.deletingLastPathComponent(),projects:false)) == nil)
     #endif
+    let partial = try Diagnosis.engine(Data(#"""
+    {"LayersSize":6000000000,"Containers":[],"Images":[{"Size":100,"SharedSize":150},
+     {"Size":5000000000,"SharedSize":2000000000}]}
+    """#.utf8),hostRows:[])
+    precondition(partial.rows.compactMap(\.gbValue).reduce(0,+) == 6)
+    precondition(partial.rows.contains { $0.name == "Shared or unassigned layers" && $0.gbValue == 3 })
+    precondition(partial.rows.last?.gbValue == nil)
     let combined = try Diagnosis.engine(Data(#"""
     {"LayersSize":6000000000,"Containers":[{"Names":["/web"],"SizeRw":500000000}],
      "Images":[{"Size":5000000000,"SharedSize":2000000000},{"Size":3000000000,"SharedSize":2000000000}],

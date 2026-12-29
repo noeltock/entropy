@@ -102,6 +102,16 @@ struct Inspector: View {
   }
 }
 
+private func engineColor(_ kind: String) -> Color {
+  switch kind {
+  case "Volumes": return Neon.highlight
+  case "Images": return sky
+  case "Containers": return jade
+  case "Build cache": return orchid
+  default: return .secondary
+  }
+}
+
 struct DiagnosticPlot: View {
   let report: Diagnosis, page: Page
   var filter = ""
@@ -110,14 +120,17 @@ struct DiagnosticPlot: View {
   @Local var link = ""
   @AppStorage("projectLayout") var projectLayout = "Strata"
   @AppStorage("diagnosticCompact") var compact = false
-  @Local var resource = "Containers"
-  func kind(_ r: Finding) -> String { r.links.isEmpty ? r.group : "Containers" }
+  @Local var resource = "All"
   var resources: [String] {
-    ["Containers", "Volume", "Image", "Build cache", "On Mac"].filter { key in
-      report.rows.contains { kind($0) == key }
-    }
+    let kinds = Set(report.rows.map(\.engineKind))
+    let guest = ["Volumes", "Images", "Containers", "Build cache"].filter(kinds.contains)
+    return (guest.isEmpty ? [] : ["All"] + guest) + (kinds.contains("On Mac") ? ["On Mac"] : [])
   }
   var active: String { resources.contains(resource) ? resource : resources.first ?? "" }
+  var overview: Bool { page == .orb && active == "All" }
+  var strataRows: [Finding] { overview ? report.rows.map(\.byEngineKind) : report.rows }
+  @Local var overviewLayout = "Strata"
+  var layoutChoice: Binding<String> { overview ? $overviewLayout : $projectLayout }
   @Local var byName = false
   func linkColor(_ key: String) -> Color {
     key.hasPrefix("volume:") ? amber : key.hasPrefix("bind:") ? sky : purple
@@ -126,10 +139,14 @@ struct DiagnosticPlot: View {
     let category = page == .orb ? active : ""
     return report.rows.indices.filter { i in
       let r = report.rows[i]
-      return (page != .orb || kind(r) == category) && (link.isEmpty || r.links.contains(link))
+      return
+        (page != .orb || (category == "All" ? r.engineKind != "On Mac" : r.engineKind == category))
+        && (link.isEmpty || r.links.contains(link))
         && (filter.isEmpty
-          || ([r.name, r.group, r.detail] + r.links).joined(separator: " ")
-            .localizedCaseInsensitiveContains(filter))
+          || ([r.name, r.group, r.detail, page == .orb ? r.engineKind : ""] + r.links).joined(
+            separator: " "
+          )
+          .localizedCaseInsensitiveContains(filter))
     }
   }
   var body: some View {
@@ -144,7 +161,7 @@ struct DiagnosticPlot: View {
       : (list.map { abs(report.rows[$0].gbValue ?? 0) }.max() ?? 1)
     let pick =
       focus.flatMap { list.contains($0) ? $0 : nil }
-      ?? (page == .orb ? list.first(where: { !report.rows[$0].links.isEmpty }) : nil) ?? list.first
+      ?? list.first
     VStack(alignment: .leading, spacing: 14) {
       if let flux = report.flux {
         Text(report.note).font(.title3.weight(.medium)).textSelection(.enabled)
@@ -157,6 +174,14 @@ struct DiagnosticPlot: View {
         Text(report.note).foregroundStyle(.secondary).textSelection(.enabled)
       }
       if page == .orb && !resources.isEmpty {
+        if active != "On Mac", let disk = report.rows.first(where: { $0.engineKind == "On Mac" }) {
+          HStack {
+            Text("Virtual disk on Mac")
+            Spacer()
+            Text(gb(disk.gbValue)).monospacedDigit()
+          }
+          .font(.callout).foregroundStyle(.secondary)
+        }
         Picker(
           "Storage",
           selection: Binding(
@@ -191,22 +216,32 @@ struct DiagnosticPlot: View {
       if let pick {
         let r = report.rows[pick]
         if page == .atlas || page == .footprint || (page == .orb && active != "On Mac") {
+          if page == .orb {
+            let missing = list.filter { report.rows[$0].gbValue == nil }.count
+            if missing > 0 {
+              Text("\(missing) without individual sizes · no separate tiles").font(
+                .caption.monospaced()
+              ).foregroundStyle(.secondary)
+            }
+          }
           let measured = list.filter { (report.rows[$0].gbValue ?? 0) > 0 }.sorted {
             (report.rows[$0].gbValue ?? 0) > (report.rows[$1].gbValue ?? 0)
           }
           if !measured.isEmpty {
             let total = measured.reduce(0.0) { $0 + (report.rows[$1].gbValue ?? 0) }
-            let grouped = page == .footprint || (page == .orb && active == "Containers")
+            let grouped = overview || page == .footprint || (page == .orb && active == "Containers")
             HStack {
               Text(gb(total)).font(.title2.monospacedDigit().weight(.medium))
               Text(
-                page == .orb && active == "Image"
-                  ? "unique layers"
-                  : page == .orb && active == "Containers" ? "writable layers" : "measured"
+                overview
+                  ? "measured in engine"
+                  : page == .orb && active == "Images"
+                    ? "image layers"
+                    : page == .orb && active == "Containers" ? "writable layers" : "measured"
               ).foregroundStyle(.secondary)
               Spacer()
               if grouped {
-                Picker("Layout", selection: $projectLayout) {
+                Picker("Layout", selection: layoutChoice) {
                   ForEach(["Strata", "Map", "Strip"], id: \.self) { Text($0).tag($0) }
                 }.labelsHidden().pickerStyle(.segmented).fixedSize()
               } else {
@@ -217,15 +252,31 @@ struct DiagnosticPlot: View {
                 }.labelsHidden().pickerStyle(.segmented).fixedSize()
               }
             }
-            if grouped && projectLayout == "Strata" {
+            if grouped && layoutChoice.wrappedValue == "Strata" {
               Text(
                 page == .orb
-                  ? "Width by Compose project · Area by writable layer"
+                  ? (overview
+                    ? "Width by resource type · Area by item"
+                    : "Width by Compose project · Area by writable layer")
                   : "Width by project · Area by folder"
               ).font(.callout.monospaced()).foregroundStyle(.secondary)
-              Strata(rows: report.rows, ids: measured, selected: pick, total: total) { focus = $0 }
+              Strata(
+                rows: strataRows, ids: measured, selected: pick, total: total, engine: overview
+              ) { focus = $0 }
             } else {
-              atlas(measured, pick, total, strip: grouped ? projectLayout == "Strip" : compact)
+              atlas(
+                measured, pick, total,
+                strip: grouped ? layoutChoice.wrappedValue == "Strip" : compact)
+              if overview {
+                HStack {
+                  ForEach(StrataColumn.grouped(strataRows, ids: measured), id: \.name) { group in
+                    VStack(alignment: .leading) {
+                      Text(group.name).foregroundStyle(engineColor(group.name))
+                      Text(gb(group.amount)).monospacedDigit()
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                  }
+                }.font(.callout)
+              }
             }
           }
         }
@@ -240,7 +291,9 @@ struct DiagnosticPlot: View {
             Text(r.name).font(.headline).lineLimit(2)
             Spacer()
             Text(metric(r)).font(.headline.monospacedDigit())
-            Text(r.group).foregroundStyle(Neon.highlight).font(.callout.monospaced())
+            Text(page == .orb ? r.engineLabel : r.group).foregroundStyle(
+              page == .orb ? engineColor(r.engineKind) : Neon.highlight
+            ).font(.callout.monospaced())
           }
           if page == .footprint {
             let items = report.rows.filter { $0.group == r.group }
@@ -285,7 +338,8 @@ struct DiagnosticPlot: View {
                   if page == .footprint || page == .orb
                     || (page == .regrowth && row.group.hasPrefix("Seen after"))
                   {
-                    Text(row.group).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(page == .orb ? row.engineLabel : row.group).font(.caption.monospaced())
+                      .foregroundStyle(page == .orb ? engineColor(row.engineKind) : Color.secondary)
                       .lineLimit(
                         1)
                   }
@@ -329,7 +383,7 @@ struct DiagnosticPlot: View {
         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
     } else {
       Canvas { ctx, s in
-        let c = purple
+        let c = page == .orb ? engineColor(row.engineKind) : purple
         if page == .regrowth {
           let top = max(0.001, peak)
           let step = (s.width - 10) / CGFloat(max(1, row.samples.count - 1))
@@ -429,7 +483,7 @@ struct DiagnosticPlot: View {
     return GeometryReader { g in
       ForEach(layout(data, g.size, total, strip: strip)) { tile in
         let i = Int(tile.id) ?? 0
-        let color = purple
+        let color = page == .orb ? engineColor(report.rows[i].engineKind) : purple
         Button {
           focus = i
         } label: {
@@ -463,6 +517,7 @@ struct DiagnosticPlot: View {
 
 struct Strata: View {
   let rows: [Finding], ids: [Int], selected: Int, total: Double
+  var engine = false
   let choose: (Int) -> Void
   @Local var hover: Int?
 
@@ -480,7 +535,9 @@ struct Strata: View {
                 Text(key + "  " + group.name).fixedSize()
                 Text(key).fixedSize()
                 Color.clear
-              }.font(.callout.monospaced()).foregroundStyle(Neon.series[i]).padding(.horizontal, 4)
+              }.font(.callout.monospaced()).foregroundStyle(
+                engine ? engineColor(group.name) : Neon.series[i]
+              ).padding(.horizontal, 4)
             }.frame(width: ruler.size.width * group.amount / total).clipped()
           }
         }
@@ -504,7 +561,7 @@ struct Strata: View {
           } label: {
             VStack(alignment: .leading, spacing: 4) {
               Text(String(format: "%02d ", i + 1) + group.name).font(.callout.monospaced())
-                .foregroundStyle(Neon.series[i])
+                .foregroundStyle(engine ? engineColor(group.name) : Neon.series[i])
                 .lineLimit(1).truncationMode(.middle)
               Text(gb(group.amount)).font(.headline.monospacedDigit())
               Text((group.amount / total).formatted(.percent.precision(.fractionLength(1)))).font(
@@ -530,7 +587,7 @@ struct Strata: View {
     let r = rows[cell.index]
     let w = cell.rect.width
     let h = cell.rect.height
-    let color = Neon.series[cell.column]
+    let color = engine ? engineColor(r.group) : Neon.series[cell.column]
     return Button {
       choose(cell.index)
     } label: {

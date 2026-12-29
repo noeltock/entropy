@@ -77,13 +77,13 @@ The source build also reports APFS private file data during the live check when 
 
 ## What’s taking up disk space on my Mac?
 
-In **Projects**, Strata gives each checkout a column. The wider it is, the more space its measured folders occupy. Hover over a block for the folder name and size. In **OrbStack**, the same view groups Docker containers by Compose project.
+In **Projects**, Strata gives each checkout a column. The wider it is, the more space its measured folders occupy. Hover over a block for the folder name and size. In the source build, **OrbStack** opens with all measured resources on one scale. Each column represents a type of storage. Use the filters to isolate volumes, images, containers or build cache. The Containers filter groups writable layers by Compose project.
 
 The app and CLI share five read-only diagnostics. Each command emits JSON. Reports can include local paths, project names and mount sources. Keep them private.
 
 | View | Command | What it measures |
 | --- | --- | --- |
-| OrbStack | `entropy inspect containers` | Local container writable layers, volume usage, unique image bytes and unshared build cache. The Mac virtual disk includes guest data. Never add it to guest totals. |
+| OrbStack | `entropy inspect containers` | Local container writable layers, volume usage, unique image bytes and unshared build cache. On main, the image total includes shared or unassigned layers once. The Mac virtual disk includes guest data. Never add it to guest totals. |
 | Disk changes | `entropy inspect changes` | Signed differences for paths measured in both of the last two scans. Choose an older baseline in the app. |
 | Projects | `entropy inspect projects ~/dev` | Git metadata, dependencies and common build folders at the root of each checkout. |
 | Regrowth | `entropy inspect regrowth` | Increase above the observed low over up to 28 scans. A confirmed Trash receipt switches the row to current size. A restore can also explain its return. |
