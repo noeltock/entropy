@@ -73,6 +73,7 @@ import Foundation
     sample.append(Finding(name: "unknown", group: "1", detail: ""))
     let groups = StrataColumn.grouped(sample, ids: Array(sample.indices))
     precondition(groups.count == 6 && groups.first?.amount == 13 && groups.last?.items.count == 4)
+    precondition(groups.first?.items == [9,0])
     let cells = StrataColumn.layout(groups, rows: sample, size: CGSize(width: 900, height: 300))
     precondition(Set(cells.map(\.index)) == Set(0..<10))
     for cell in cells {

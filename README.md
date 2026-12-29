@@ -33,6 +33,12 @@ open ~/Applications/Entropy.app
 
 The command lives at `~/.local/bin/entropy`. Add `~/.local/bin` to your shell’s PATH if needed. The app and CLI share a scanner and local receipts. Installing them leaves your agent skills alone.
 
+## Explore this Mac
+
+The source build opens on **This Mac**. Strata puts the largest measured groups on the left and the largest items in each group at the top. Click a block to inspect its source. Follow a folder into Storage Atlas or an OrbStack resource into its type. Use the breadcrumb to return, or press **⌘0** to go home.
+
+Capacity and OrbStack’s virtual disk are sampled locally. Other groups come from the saved scan. The blocks compare observed sizes, including shared data, so their percentages refer to the chart alone. They cannot account for the entire drive or predict how much a cleanup will recover. **Modified** refers to a filesystem timestamp. **Last used** appears when the engine provides a usage timestamp.
+
 ## Where did my disk space go?
 
 **Available in the source build on main.** The downloadable 0.4 release has the original Disk changes list. Build from source for the waterfall, private cache measurements and agent session receipts.

@@ -66,7 +66,10 @@ struct Overview: View {
             Text(gb(space.available)).font(.system(size: 30, weight: .medium, design: .monospaced))
             Text("available").foregroundStyle(.secondary)
             Spacer()
-            Text(gb(space.capacity) + " capacity · live").font(.callout.monospaced())
+            Text(
+              gb(space.capacity - space.available) + " used or reserved · " + gb(space.capacity)
+                + " capacity · live"
+            ).font(.callout.monospaced())
               .foregroundStyle(.secondary)
           }
         }
@@ -80,7 +83,7 @@ struct Overview: View {
       }
       if !items.isEmpty {
         Text(
-          "Area compares measured items only. Sources can overlap. Select a block to explore its group."
+          "Block area compares measured items. Some overlap and some disk usage is unmeasured."
         ).font(.callout).foregroundStyle(.secondary)
         Strata(rows: items, ids: Array(items.indices), selected: 0, total: total, homeView: true) {
           index in
