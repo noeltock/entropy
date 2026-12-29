@@ -146,7 +146,16 @@ struct DiagnosticPlot: View {
       focus.flatMap { list.contains($0) ? $0 : nil }
       ?? (page == .orb ? list.first(where: { !report.rows[$0].links.isEmpty }) : nil) ?? list.first
     VStack(alignment: .leading, spacing: 14) {
-      Text(report.note).foregroundStyle(.secondary).textSelection(.enabled)
+      if let flux = report.flux {
+        Text(report.note).font(.title3.weight(.medium)).textSelection(.enabled)
+        FluxPlot(flux: flux)
+        Text("Folder changes").font(.headline)
+        Text("Growth uses space. Rows can overlap. Filtering only changes the list below.").font(
+          .callout
+        ).foregroundStyle(.secondary)
+      } else {
+        Text(report.note).foregroundStyle(.secondary).textSelection(.enabled)
+      }
       if page == .orb && !resources.isEmpty {
         Picker(
           "Storage",
@@ -299,7 +308,9 @@ struct DiagnosticPlot: View {
         }
       } else {
         ContentUnavailableView(
-          "No matching observations", systemImage: "magnifyingglass",
+          page == .changes && filter.isEmpty
+            ? "No matched folder sizes changed" : "No matching observations",
+          systemImage: "magnifyingglass",
           description: Text("Try a different scope or collect another scan."))
       }
     }
@@ -550,5 +561,95 @@ struct Strata: View {
       .help(r.group + " / " + r.name + " · " + gb(r.gbValue))
       .onHover { over in if over { hover = cell.index } else if hover == cell.index { hover = nil }
       }
+  }
+}
+
+// Keep a common zero and allow intermediate balances outside the observed range.
+struct FluxPlot: View {
+  let flux: Flux
+  struct Step {
+    let title: String, start: Double, end: Double, color: Color
+    var bookend = false, unknown = false
+  }
+  var steps: [Step] {
+    let first = flux.freeBeforeGB
+    let swap = first + (flux.swapEffectGB ?? 0)
+    let paths = swap + flux.matchedEffectGB
+    var items = [Step(title: "Free before", start: 0, end: first, color: purple, bookend: true)]
+    if flux.swapEffectGB != nil {
+      items.append(Step(title: "Swap", start: first, end: swap, color: sky))
+    }
+    if flux.matchedRoots > 0 {
+      items.append(Step(title: "Matched folders", start: swap, end: paths, color: jade))
+    }
+    items.append(
+      Step(
+        title: "Unexplained", start: paths, end: flux.freeAfterGB, color: .secondary, unknown: true)
+    )
+    items.append(
+      Step(title: "Free now", start: 0, end: flux.freeAfterGB, color: purple, bookend: true))
+    return items
+  }
+  var body: some View {
+    let items = steps
+    let bounds = items.flatMap { [$0.start, $0.end] }
+    let low = bounds.min() ?? 0
+    let span = max(0.000001, (bounds.max() ?? 0) - low)
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Text("Free space").font(.headline)
+        Spacer()
+        Text("− consumed    + returned").font(.caption.monospaced()).foregroundStyle(.secondary)
+      }
+      VStack(spacing: 0) {
+        ForEach(items.indices, id: \.self) { i in
+          let step = items[i]
+          HStack(spacing: 12) {
+            Text(step.title).frame(width: 115, alignment: .leading)
+            Canvas { ctx, size in
+              let scale = size.width / span
+              let a = (step.start - low) * scale
+              let b = (step.end - low) * scale
+              let box = CGRect(x: min(a, b), y: 7, width: abs(a - b), height: 16)
+              ctx.fill(
+                Path(CGRect(x: -low * scale, y: 0, width: 1, height: size.height)),
+                with: .color(.secondary.opacity(0.35)))
+              if i > 0 {
+                let x = i == items.count - 1 ? b : a
+                ctx.fill(
+                  Path(CGRect(x: min(x, size.width - 1), y: 0, width: 1, height: 7)),
+                  with: .color(.secondary))
+              }
+              if i < items.count - 1 {
+                ctx.fill(
+                  Path(CGRect(x: min(b, size.width - 1), y: 23, width: 1, height: 7)),
+                  with: .color(.secondary))
+              }
+              ctx.fill(Path(box), with: .color(step.color.opacity(step.unknown ? 0.25 : 0.78)))
+              if step.unknown {
+                ctx.clip(to: Path(box))
+                for x in stride(from: box.minX - 16, to: box.maxX, by: 5) {
+                  var line = Path()
+                  line.move(to: CGPoint(x: x, y: 23))
+                  line.addLine(to: CGPoint(x: x + 16, y: 7))
+                  ctx.stroke(line, with: .color(.secondary), lineWidth: 1)
+                }
+              }
+            }.frame(height: 30)
+            Text(step.bookend ? gb(step.end, digits: 2) : delta(step.end - step.start)).font(
+              .callout.monospaced()
+            ).frame(width: 106, alignment: .trailing)
+          }.accessibilityElement(children: .combine)
+        }
+      }
+      if let before = flux.swapBeforeGB, let after = flux.swapAfterGB {
+        Text("Allocated swap   " + gb(before, digits: 2) + " → " + gb(after, digits: 2)).font(
+          .callout.monospaced()
+        ).foregroundStyle(sky)
+      }
+      Text(
+        "\(flux.matchedRoots) matched folders · \(flux.excludedKeys) excluded. Shared blocks, missing samples and activity outside the scan can affect the unexplained balance."
+      ).font(.callout).foregroundStyle(.secondary)
+    }.padding(14).background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 12))
   }
 }
