@@ -7,7 +7,7 @@ struct Review: View {
       HStack(alignment: .center) {
         VStack(alignment: .leading, spacing: 5) {
           HStack(alignment: .firstTextBaseline, spacing: 7) {
-            Text(gb(m.free)).font(.system(size: 34, weight: .semibold, design: .monospaced))
+            Text(gb(m.free)).font(.system(size: 34, weight: .semibold))
               .monospacedDigit()
             Text("free now").font(.system(size: 21, weight: .medium)).foregroundStyle(.secondary)
           }
@@ -29,7 +29,7 @@ struct Review: View {
           Text("Recommended").font(.title2.weight(.semibold))
           Spacer()
           Text("Saved scan · \(dateText(m.data.run))").font(
-            .system(size: 11.5, design: .monospaced)
+            .system(size: 11.5)
           ).foregroundStyle(.secondary)
         }
         if m.data.picks.isEmpty {
@@ -43,7 +43,7 @@ struct Review: View {
           Text("Needs a closer look").font(.title2.weight(.semibold))
           Spacer()
           Button("All storage") { m.go(.files) }.buttonStyle(.plain).foregroundStyle(
-            Color(0xBBA4FF))
+            Color(0x73F4C1))
         }
         ForEach(
           Array(
@@ -99,12 +99,12 @@ struct ItemView: View {
             HStack(spacing: 8) {
               Text(row.title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
               if row.ref != "-" {
-                Text(row.ref).font(.caption.monospaced()).foregroundStyle(.secondary).help(
+                Text(row.ref).font(.caption.monospacedDigit()).foregroundStyle(.secondary).help(
                   "Agent row ID for scan " + String(m.data.run))
               }
             }
             if let time = row.modifiedAt, let age = elapsed(time) {
-              Text("Modified " + age).font(.caption.monospaced()).foregroundStyle(.secondary).help(
+              Text("Modified " + age).font(.caption.monospacedDigit()).foregroundStyle(.secondary).help(
                 "Latest observed folder or file modification · " + dateText(time))
             }
             Text(row.why).font(.callout).foregroundStyle(.secondary).lineLimit(2)
@@ -120,7 +120,7 @@ struct ItemView: View {
           }
           VStack(alignment: .trailing, spacing: 3) {
             Text(gb(row.bound ?? row.size)).font(
-              .system(size: 13, weight: .medium, design: .monospaced)
+              .system(size: 13, weight: .medium)
             ).lineLimit(1).minimumScaleFactor(0.85)
             Text(
               row.bound != nil
@@ -198,10 +198,10 @@ struct Evidence: View {
         Image(systemName: row.glyph).font(.title2).foregroundStyle(.tint)
         Text(row.title).font(.title2.bold()).lineLimit(2)
         Spacer()
-        Text(row.ref).font(.body.monospaced()).foregroundStyle(.secondary)
+        Text(row.ref).font(.body.monospacedDigit()).foregroundStyle(.secondary)
       }
       Text("Run \(String(m.data.run))  ·  \(dateText(m.data.run))  ·  \(row.owner)").font(
-        .callout.monospaced()
+        .callout.monospacedDigit()
       )
       .foregroundStyle(.secondary)
       Divider()
@@ -230,7 +230,7 @@ struct Evidence: View {
           if !row.paths.isEmpty {
             Text("Locations (\(row.paths.count))").font(.headline)
             ForEach(Array(row.paths.enumerated()), id: \.offset) { _, path in
-              Text(path).font(.callout.monospaced()).foregroundStyle(.secondary).fixedSize(
+              Text(path).font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize(
                 horizontal: false, vertical: true)
               if path.hasPrefix(home.path + "/"), URL(fileURLWithPath: path).hasDirectoryPath {
                 Button("Explore in Storage atlas") { m.explore(path) }.buttonStyle(.link)
@@ -259,7 +259,7 @@ struct Evidence: View {
       Text(label).font(.callout).foregroundStyle(.secondary)
       Text(val).font(
         label == "Review"
-          ? .title3.weight(.semibold) : .system(size: 15, weight: .semibold, design: .monospaced))
+          ? .title3.weight(.semibold) : .system(size: 15, weight: .semibold))
     }
   }
   @ViewBuilder func block(_ title: String, _ value: String) -> some View {
@@ -295,18 +295,18 @@ struct Plan: View {
           ForEach(m.selected) { r in
             Divider()
             HStack {
-              Text(r.ref).font(.body.monospaced()).foregroundStyle(.secondary)
+              Text(r.ref).font(.body.monospacedDigit()).foregroundStyle(.secondary)
               Text(r.title).fontWeight(.semibold)
               Spacer()
               Text(
                 m.allocation[r.id].map { gb($0, digits: 2) + " private" } ?? r.bound.map {
                   "Up to " + gb($0)
                 } ?? "Recovery unknown"
-              ).font(.callout.monospaced())
+              ).font(.callout.monospacedDigit())
             }
             Text(r.cost).foregroundStyle(.secondary)
             ForEach(Array(r.paths.enumerated()), id: \.offset) { _, path in
-              Text(path).font(.caption.monospaced()).textSelection(.enabled)
+              Text(path).font(.caption.monospacedDigit()).textSelection(.enabled)
             }
           }
           Divider()

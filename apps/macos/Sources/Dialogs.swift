@@ -8,18 +8,18 @@ extension Color {
   }
 }
 let purple = Neon.highlight
-let sky = Color(0x83C7DB)
-let jade = Color(0x78D8C9)
+let sky = Color(0x4AC5FD)
+let jade = Color(0x73F4C1)
 let amber = Color(0xFFD078)
-let orchid = Color(0xEC92B1)
+let orchid = Color(0xFE77CE)
 
 enum Neon {
-  static let selection = Color(0xFF967B)
-  static let series = [highlight, Color(0x9F97EF), sky, jade, Color(0x91ACED), orchid]
-  static let base = Color(0x121218)
-  static let sidebar = Color(0x1C1C22)
-  static let accent = Color(0x8057D6)
-  static let highlight = Color(0xBBA4FF)
+  static let selection = Color(0x73F4C1)
+  static let series = [highlight, Color(0x909BFF), sky, jade, Color(0xD4F561), orchid]
+  static let base = Color(0x10191D)
+  static let sidebar = Color(0x131F23)
+  static let accent = Color(0x13755D)
+  static let highlight = Color(0x73F4C1)
 }
 
 // Shared by the Mac window and the CLI's local approval panel.
@@ -119,7 +119,7 @@ struct ScanDialog: View {
       Image(systemName: icon).frame(width: 17).foregroundStyle(tint).accessibilityHidden(true)
       Text(title)
       Spacer()
-      Text(value).font(.callout.monospaced()).foregroundStyle(tint)
+      Text(value).font(.callout.monospacedDigit()).foregroundStyle(tint)
     }.padding(.vertical, 11)
   }
 }
@@ -154,7 +154,7 @@ struct ScanReport: View {
         symbol: "text.alignleft", title: "Scan report",
         subtitle: "\(dateText(run))  ·  Run \(String(run))")
       ScrollView([.horizontal, .vertical]) {
-        Text(text).font(.system(size: 12, design: .monospaced)).textSelection(.enabled)
+        Text(text).font(.system(size: 12)).textSelection(.enabled)
           .fixedSize().padding(16)
       }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Neon.base, in: RoundedRectangle(cornerRadius: 13))
@@ -188,13 +188,13 @@ struct TrashDialog: View {
       VStack(alignment: .leading, spacing: 10) {
         HStack {
           Text("\(tool) cache").fontWeight(.semibold)
-          Text(ticket.ref).font(.callout.monospaced()).foregroundStyle(.secondary)
+          Text(ticket.ref).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
           Spacer()
           Text(gb(Double(ticket.kib) * 1024 / 1e9, digits: 2)).font(
-            .body.monospaced().weight(.medium))
+            .body.monospacedDigit().weight(.medium))
         }
-        Text("APFS private file data · " + ticket.privateLabel).font(.callout.monospaced())
-        Text(ticket.path).font(.callout.monospaced()).textSelection(.enabled)
+        Text("APFS private file data · " + ticket.privateLabel).font(.callout.monospacedDigit())
+        Text(ticket.path).font(.callout.monospacedDigit()).textSelection(.enabled)
           .fixedSize(horizontal: false, vertical: true).foregroundStyle(Color(0xCDCAD9))
         Divider()
         Text(ticket.cost).fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary)
@@ -209,7 +209,7 @@ struct TrashDialog: View {
       }
       .font(.callout).foregroundStyle(.secondary)
       HStack(spacing: 10) {
-        Text("Run \(String(ticket.run))").font(.caption.monospaced()).foregroundStyle(.secondary)
+        Text("Run \(String(ticket.run))").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         Spacer()
         Button("Cancel") { respond(false) }.keyboardShortcut(.defaultAction)
         Button("Move to Trash", role: .destructive) { respond(true) }

@@ -46,17 +46,17 @@ struct Receipts: View {
               Text(receipt.time.formatted(date: .abbreviated, time: .shortened))
                 .foregroundStyle(.secondary)
             }
-            Text(receipt.path).font(.body.monospaced()).textSelection(.enabled)
+            Text(receipt.path).font(.body.monospacedDigit()).textSelection(.enabled)
             if let target = receipt.destination {
-              Text("→ " + target).font(.callout.monospaced()).foregroundStyle(.secondary)
+              Text("→ " + target).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 .textSelection(.enabled)
             }
             if let n = receipt.privateBytes {
               Text("APFS private file data · " + gb(Double(n) / 1e9, digits: 2)).font(
-                .callout.monospaced())
+                .callout.monospacedDigit())
             }
             if let change = receipt.observedDelta {
-              Text("Observed free-space change · " + delta(change)).font(.body.monospaced())
+              Text("Observed free-space change · " + delta(change)).font(.body.monospacedDigit())
             }
             HStack {
               Text(
@@ -66,7 +66,7 @@ struct Receipts: View {
               if let before = receipt.before, let after = receipt.after {
                 Text("Free space   \(gb(before, digits: 2)) → \(gb(after, digits: 2))")
               }
-            }.font(.caption.monospaced()).foregroundStyle(.secondary)
+            }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
           }
         }
       }
@@ -93,13 +93,13 @@ struct SessionReceipts: View {
       } else if records.isEmpty {
         Text(
           "Run entropy session begin FOLDER from Terminal to start tracking an existing scratch folder."
-        ).font(.callout.monospaced()).textSelection(.enabled)
+        ).font(.callout.monospacedDigit()).textSelection(.enabled)
       } else {
         let top = records.compactMap(\.finalBytes).max() ?? 0
         HStack {
           Text("Declared folder")
           Spacer()
-          Text("At finish   ·   Change").font(.callout.monospaced())
+          Text("At finish   ·   Change").font(.callout.monospacedDigit())
         }.foregroundStyle(.secondary)
         ForEach(records) { r in
           Divider()
@@ -111,7 +111,7 @@ struct SessionReceipts: View {
               Text(
                 r.started.formatted(date: .abbreviated, time: .shortened) + "  ·  "
                   + String(r.id.uuidString.prefix(8))
-              ).font(.caption.monospaced()).foregroundStyle(.secondary)
+              ).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }.frame(width: 210, alignment: .leading)
             if let n = r.finalBytes {
               GeometryReader { g in
@@ -128,7 +128,7 @@ struct SessionReceipts: View {
                   : r.observation == "replaced" ? "Folder replaced" : "Unmeasured"
               ).foregroundStyle(.secondary)
             }
-          }.font(.callout.monospaced()).contextMenu {
+          }.font(.callout.monospacedDigit()).contextMenu {
             Button("Copy session ID") {
               NSPasteboard.general.clearContents()
               NSPasteboard.general.setString(r.id.uuidString, forType: .string)

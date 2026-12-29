@@ -124,7 +124,7 @@ struct Landscape: View {
     VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 10) {
         Text("Space used by source").font(.system(size: 16, weight: .semibold))
-        Text((cursor == nil ? "Latest · " : "") + dateText(t)).font(.callout.monospaced())
+        Text((cursor == nil ? "Latest · " : "") + dateText(t)).font(.callout.monospacedDigit())
           .foregroundStyle(.secondary)
         Spacer()
         if pin != nil { Button("Latest") { pin = nil }.buttonStyle(.link) }
@@ -142,7 +142,7 @@ struct Landscape: View {
               VStack(alignment: .leading, spacing: 3) {
                 Text(src.name).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 Text(gb(m.data.values[src.id]?[t])).font(
-                  .system(size: 16, weight: .semibold, design: .monospaced)
+                  .system(size: 16, weight: .semibold)
                 ).monospacedDigit()
               }
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -154,7 +154,7 @@ struct Landscape: View {
         VStack(alignment: .trailing, spacing: 0) {
           ForEach([4, 3, 2, 1, 0], id: \.self) { n in
             Text(String(format: "%.0f", high * Double(n) / 4) + (n == 4 ? " GB" : "")).font(
-              .caption.monospaced()
+              .caption.monospacedDigit()
             ).foregroundStyle(.secondary)
             if n > 0 { Spacer() }
           }
@@ -210,11 +210,11 @@ struct Landscape: View {
         }.accessibilityLabel("Occupied storage per scan, common scale up to \(Int(high)) GB")
       }.frame(height: 156)
       HStack {
-        Text(times.first.map { dateText($0, "d MMM") } ?? "").font(.caption.monospaced())
+        Text(times.first.map { dateText($0, "d MMM") } ?? "").font(.caption.monospacedDigit())
         Spacer()
         Text("One point per scan  ·  Gaps are unmeasured  ·  Select a source to isolate it")
         Spacer()
-        Text(dateText(m.data.run, "d MMM")).font(.caption.monospaced())
+        Text(dateText(m.data.run, "d MMM")).font(.caption.monospacedDigit())
       }.font(.caption).foregroundStyle(.secondary).padding(.leading, 45)
     }.padding(18).background(
       Color(0x1A1A21), in: RoundedRectangle(cornerRadius: 16)
@@ -265,10 +265,10 @@ struct Growth: View {
       ).foregroundStyle(.secondary)
       HStack {
         Text("Source").frame(width: 138, alignment: .leading)
-        Text(dateText(dates[0], "d MMM")).font(.callout.monospaced()).foregroundStyle(.secondary)
+        Text(dateText(dates[0], "d MMM")).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
         Spacer()
         if locked != nil { Button("Reset") { locked = nil }.buttonStyle(.link) }
-        Text(dateText(dates[index])).font(.callout.monospaced()).fontWeight(.medium)
+        Text(dateText(dates[index])).font(.callout.monospacedDigit()).fontWeight(.medium)
         Text("Used").frame(width: 96, alignment: .trailing)
         Text("Change").frame(width: 90, alignment: .trailing)
       }.font(.callout).foregroundStyle(.secondary)
@@ -319,7 +319,7 @@ struct Growth: View {
                 if dx > 13, abs(d) > 0.05 {
                   c.draw(
                     Text(d > 0 ? "+" : "−").font(.caption.weight(.semibold)).foregroundColor(
-                      abs(d) >= 0.48 ? Color(0x121218) : .primary),
+                      abs(d) >= 0.48 ? Color(0x10191D) : .primary),
                     at: CGPoint(x: area.midX, y: area.midY))
                 }
               } else {
@@ -340,9 +340,9 @@ struct Growth: View {
           }
         }.onTapGesture { p in locked = Int(p.x / max(1, g.size.width) * Double(ts.count)) }
       }.frame(height: 35)
-      Text(gb(v)).font(.body.monospaced()).lineLimit(1).minimumScaleFactor(0.85).frame(
+      Text(gb(v)).font(.body.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.85).frame(
         width: 96, alignment: .trailing)
-      Text(v != nil && prior != nil ? delta(v! - prior!) : "—").font(.body.monospaced()).lineLimit(
+      Text(v != nil && prior != nil ? delta(v! - prior!) : "—").font(.body.monospacedDigit()).lineLimit(
         1
       ).minimumScaleFactor(0.85).frame(
         width: 90, alignment: .trailing

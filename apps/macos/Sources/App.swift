@@ -94,7 +94,7 @@ struct Shell: View {
               Text(
                 m.working ? "Scanning…" : m.data.run == 0 ? "No saved scan" : dateText(m.data.run)
               )
-              .font(.system(size: 10.5, design: .monospaced)).lineLimit(1).minimumScaleFactor(0.9)
+              .font(.system(size: 10.5)).lineLimit(1).minimumScaleFactor(0.9)
               .foregroundStyle(.secondary)
             }
             Spacer()
@@ -131,7 +131,7 @@ struct Shell: View {
             Image(systemName: "checkmark.circle.fill").foregroundStyle(jade)
             Text("Scan complete").fontWeight(.medium)
             Text("\(m.data.rows.count) items · \(m.data.picks.count) recommended")
-              .font(.callout.monospaced()).foregroundStyle(.secondary)
+              .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
             Spacer()
             Button("View report") { m.report = true }
             Button {
@@ -287,7 +287,7 @@ struct Shell: View {
           p == .files && m.storageScope != nil
           ? 0 : p == .trees ? m.data.rows.filter(\.tree).count : m.list(p).count
         if n > 0 {
-          Text("\(n)").font(.system(size: 12, weight: .medium, design: .monospaced))
+          Text("\(n)").font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
         }
       }.padding(.horizontal, 11).frame(height: 34).contentShape(Rectangle()).background(

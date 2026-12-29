@@ -55,7 +55,7 @@ struct Overview: View {
         Text("This Mac").font(.largeTitle.bold())
         Spacer()
         if let age = elapsed(m.data.run) {
-          Text("Scanned " + age).font(.callout.monospaced()).foregroundStyle(.secondary).help(
+          Text("Scanned " + age).font(.callout.monospacedDigit()).foregroundStyle(.secondary).help(
             dateText(m.data.run))
         }
         Button("Scan Mac…") { m.confirming = true }.disabled(m.working || m.measuring)
@@ -63,13 +63,13 @@ struct Overview: View {
       if let space {
         VStack(alignment: .leading, spacing: 9) {
           HStack(alignment: .firstTextBaseline) {
-            Text(gb(space.available)).font(.system(size: 30, weight: .medium, design: .monospaced))
+            Text(gb(space.available)).font(.system(size: 30, weight: .medium))
             Text("available").foregroundStyle(.secondary)
             Spacer()
             Text(
               gb(space.capacity - space.available) + " used or reserved · " + gb(space.capacity)
                 + " capacity · live"
-            ).font(.callout.monospaced())
+            ).font(.callout.monospacedDigit())
               .foregroundStyle(.secondary)
           }
         }

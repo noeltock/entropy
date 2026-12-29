@@ -223,7 +223,7 @@ struct DiagnosticPlot: View {
           }
         }
         if let first = report.dates.first, let last = report.dates.last {
-          Text(dateText(first) + "  →  " + dateText(last)).font(.callout.monospaced())
+          Text(dateText(first) + "  →  " + dateText(last)).font(.callout.monospacedDigit())
             .foregroundStyle(.secondary)
         }
       }
@@ -234,7 +234,7 @@ struct DiagnosticPlot: View {
             let missing = list.filter { report.rows[$0].gbValue == nil }.count
             if missing > 0 {
               Text("\(missing) without individual sizes · no separate tiles").font(
-                .caption.monospaced()
+                .caption.monospacedDigit()
               ).foregroundStyle(.secondary)
             }
           }
@@ -267,7 +267,7 @@ struct DiagnosticPlot: View {
                       ? "Width by resource type · Area by item"
                       : "Width by Compose project · Area by writable layer")
                     : "Width by project · Area by folder"
-              ).font(.callout.monospaced()).foregroundStyle(.secondary)
+              ).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
               Strata(
                 rows: strataRows, ids: measured, selected: pick, total: total, engine: overview
               ) { index in
@@ -312,17 +312,17 @@ struct DiagnosticPlot: View {
             Text(metric(r)).font(.headline.monospacedDigit())
             Text(page == .orb ? r.engineLabel : r.group).foregroundStyle(
               page == .orb ? engineColor(r.engineKind) : Neon.highlight
-            ).font(.callout.monospaced())
+            ).font(.callout.monospacedDigit())
           }
           if page == .footprint {
             let items = report.rows.filter { $0.group == r.group }
             let measured = items.compactMap { $0.gbValue }
             Text(
               "\(r.group)  ·  \(gb(measured.reduce(0,+))) across \(measured.count) of \(items.count) folders measured"
-            ).font(.callout.monospaced())
+            ).font(.callout.monospacedDigit())
           }
           if let age = r.recency {
-            Text(age).font(.callout.monospaced()).foregroundStyle(.secondary)
+            Text(age).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
           }
           Text(r.detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
           if page == .atlas || page == .footprint {
@@ -347,7 +347,7 @@ struct DiagnosticPlot: View {
             page == .regrowth
               ? "Gain / current" : page == .changes ? "Change" : page == .orb ? "Size" : "Allocated"
           ).frame(width: 110, alignment: .trailing)
-        }.font(.caption.monospaced()).foregroundStyle(.secondary).padding(.horizontal, 12)
+        }.font(.caption.monospacedDigit()).foregroundStyle(.secondary).padding(.horizontal, 12)
         Divider()
         LazyVStack(spacing: 2) {
           ForEach(list, id: \.self) { i in
@@ -361,7 +361,7 @@ struct DiagnosticPlot: View {
                   if page == .footprint || page == .orb
                     || (page == .regrowth && row.group.hasPrefix("Seen after"))
                   {
-                    Text(page == .orb ? row.engineLabel : row.group).font(.caption.monospaced())
+                    Text(page == .orb ? row.engineLabel : row.group).font(.caption.monospacedDigit())
                       .foregroundStyle(page == .orb ? engineColor(row.engineKind) : Color.secondary)
                       .lineLimit(
                         1)
@@ -374,13 +374,13 @@ struct DiagnosticPlot: View {
                     .truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 VStack(alignment: .trailing, spacing: 3) {
-                  Text(metric(row)).font(.callout.monospaced())
+                  Text(metric(row)).font(.callout.monospacedDigit())
                   if let age = row.recency {
-                    Text(age).font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1)
+                    Text(age).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                       .minimumScaleFactor(0.8)
                   }
                   if page == .regrowth, let latest = row.samples.last ?? nil {
-                    Text(gb(latest) + " now").font(.caption.monospaced()).foregroundStyle(
+                    Text(gb(latest) + " now").font(.caption.monospacedDigit()).foregroundStyle(
                       .secondary)
                   }
                 }.frame(
@@ -411,7 +411,7 @@ struct DiagnosticPlot: View {
   }
   @ViewBuilder func chart(_ row: Finding, _ peak: Double, _ i: Int) -> some View {
     if row.gbValue == nil {
-      Text("Unmeasured").font(.callout.monospaced()).foregroundStyle(.secondary)
+      Text("Unmeasured").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
     } else {
       Canvas { ctx, s in
@@ -485,7 +485,7 @@ struct DiagnosticPlot: View {
               Text(key).lineLimit(1).truncationMode(.middle)
               Spacer()
               Text(count == 1 ? "1 container" : "\(count) containers").foregroundStyle(.secondary)
-            }.font(.callout.monospaced()).padding(.horizontal, 10).frame(height: 32).background(
+            }.font(.callout.monospacedDigit()).padding(.horizontal, 10).frame(height: 32).background(
               .white.opacity(0.045), in: RoundedRectangle(cornerRadius: 7))
           }
           .buttonStyle(.plain).help(key).frame(height: 39)
@@ -529,12 +529,12 @@ struct DiagnosticPlot: View {
             if tile.rect.width > 74 && tile.rect.height > 44 {
               VStack(alignment: .leading) {
                 Text(tile.row.title).lineLimit(1)
-                Text(gb(tile.row.size)).font(.callout.monospaced())
+                Text(gb(tile.row.size)).font(.callout.monospacedDigit())
                 if tile.rect.height > 85 && tile.rect.width > 110 {
                   Spacer()
                   Text(
                     ((tile.row.size ?? 0) / total).formatted(.percent.precision(.fractionLength(1)))
-                  ).font(.callout.monospaced()).foregroundStyle(.white.opacity(0.78))
+                  ).font(.callout.monospacedDigit()).foregroundStyle(.white.opacity(0.78))
                 }
               }.padding(7)
             }
@@ -558,13 +558,13 @@ struct Strata: View {
       switch group {
       case "OrbStack": return Neon.highlight
       case "User Data": return sky
-      case "Caches": return Color(0xA69AE9)
-      case "Worktrees": return jade
+      case "Caches": return Color(0x909BFF)
+      case "Worktrees": return Color(0xD4F561)
       case "Agent Data": return orchid
-      default: return Color(0x91ACED)
+      default: return sky
       }
     }
-    return Neon.series[i]
+    return Neon.series[i % Neon.series.count]
   }
   let choose: (Int) -> Void
   @Local var hover: Int?
@@ -583,7 +583,7 @@ struct Strata: View {
                 Text(key + "  " + group.name).fixedSize()
                 Text(key).fixedSize()
                 Color.clear
-              }.font(.callout.monospaced()).foregroundStyle(
+              }.font(.callout.monospacedDigit()).foregroundStyle(
                 shade(group.name, i)
               ).padding(.horizontal, 4)
             }.frame(width: ruler.size.width * group.amount / total).clipped()
@@ -608,7 +608,7 @@ struct Strata: View {
             }
           } label: {
             VStack(alignment: .leading, spacing: 4) {
-              Text(String(format: "%02d ", i + 1) + group.name).font(.callout.monospaced())
+              Text(String(format: "%02d ", i + 1) + group.name).font(.callout.monospacedDigit())
                 .foregroundStyle(shade(group.name, i))
                 .lineLimit(1).truncationMode(.middle)
               Text(gb(group.amount)).font(.headline.monospacedDigit())
@@ -617,7 +617,7 @@ struct Strata: View {
                   ? rows[group.items[0]].detail
                   : (group.amount / total).formatted(.percent.precision(.fractionLength(1)))
               ).font(
-                .caption.monospaced()
+                .caption.monospacedDigit()
               ).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
           }.buttonStyle(.plain).help(group.name + " · Show largest item")
@@ -636,7 +636,7 @@ struct Strata: View {
               + (homeView ? " of chart" : "")
           ).fixedSize()
         }
-      }.font(.callout.monospaced()).foregroundStyle(.secondary)
+      }.font(.callout.monospacedDigit()).foregroundStyle(.secondary)
     }
   }
 
@@ -656,7 +656,7 @@ struct Strata: View {
             Text(r.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
             Text(gb(r.gbValue)).monospacedDigit()
             if h > 75, w > 125, let age = r.recency {
-              Text(age).font(.caption.monospaced()).foregroundStyle(.secondary)
+              Text(age).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
           }.padding(.horizontal, 8).padding(.top, 6)
         } else if w > 29 && h > 19 {
@@ -717,7 +717,7 @@ struct FluxPlot: View {
       HStack {
         Text("Free space").font(.headline)
         Spacer()
-        Text("− consumed    + returned").font(.caption.monospaced()).foregroundStyle(.secondary)
+        Text("− consumed    + returned").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
       }
       VStack(spacing: 0) {
         ForEach(items.indices, id: \.self) { i in
@@ -755,14 +755,14 @@ struct FluxPlot: View {
               }
             }.frame(height: 30)
             Text(step.bookend ? gb(step.end, digits: 2) : delta(step.end - step.start)).font(
-              .callout.monospaced()
+              .callout.monospacedDigit()
             ).frame(width: 106, alignment: .trailing)
           }.accessibilityElement(children: .combine)
         }
       }
       if let before = flux.swapBeforeGB, let after = flux.swapAfterGB {
         Text("Allocated swap   " + gb(before, digits: 2) + " → " + gb(after, digits: 2)).font(
-          .callout.monospaced()
+          .callout.monospacedDigit()
         ).foregroundStyle(sky)
       }
       Text(
