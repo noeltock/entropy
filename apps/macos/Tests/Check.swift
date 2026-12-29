@@ -81,6 +81,15 @@ import Foundation
     }
     let m = Store()
     m.load()
+    precondition(m.page == .overview)
+    m.go(.files)
+    m.storageScope="Caches"
+    m.explore(home.path)
+    precondition(m.page == .atlas && m.atlasOrigin?.folder.path == home.path)
+    m.backToSource()
+    precondition(m.page == .files && m.storageScope == "Caches" && m.atlasOrigin == nil)
+    m.go(.overview)
+    precondition(m.storageScope == nil)
     precondition(m.problem.isEmpty, m.problem)
     print(
       "Scan", m.data.run, "history", m.data.times.count, "rows", m.data.rows.count,

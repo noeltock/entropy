@@ -271,6 +271,17 @@ enum Page: String, CaseIterable, Identifiable {
   @Published var receipts: [Receipt] = []
   @Published var page = Page.overview
   @Published var storageScope: String?
+  @Published var atlasOrigin: (page: Page, scope: String?, folder: URL)?
+  func explore(_ path: String) {
+    let origin = (page, storageScope, URL(fileURLWithPath: path, isDirectory: true))
+    go(.atlas)
+    atlasOrigin = origin
+  }
+  func backToSource() {
+    guard let source = atlasOrigin else { return }
+    go(source.page)
+    storageScope = source.scope
+  }
   @Published var query = ""
   @Published var chosen = Set<String>()
   @Published var detail: Row?
@@ -344,6 +355,7 @@ enum Page: String, CaseIterable, Identifiable {
       """
   }
   func go(_ p: Page) {
+    atlasOrigin = nil
     storageScope = nil
     page = p
     query = ""

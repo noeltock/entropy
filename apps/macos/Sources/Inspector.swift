@@ -11,7 +11,10 @@ struct Inspector: View {
   @Local var filter = ""
   var history: Bool { page == .regrowth || page == .changes }
   var disk: Bool { page == .atlas || page == .footprint }
-  var base: URL { folder ?? home.appendingPathComponent(page == .atlas ? "Library/Caches" : "dev") }
+  var base: URL {
+    folder ?? m.atlasOrigin?.folder
+      ?? home.appendingPathComponent(page == .atlas ? "Library/Caches" : "dev")
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack {
@@ -60,7 +63,9 @@ struct Inspector: View {
           report: result, page: page, filter: filter,
           open: { item in
             let path = item.detail
-            if page == .atlas && item.group == "Directory" {
+            if page == .footprint {
+              m.explore(path)
+            } else if page == .atlas && item.group == "Directory" {
               folder = URL(fileURLWithPath: path)
               filter = ""
               refresh += 1
@@ -308,7 +313,8 @@ struct DiagnosticPlot: View {
           Text(r.detail).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
           if page == .atlas || page == .footprint {
             Button(
-              page == .atlas && r.group == "Directory" ? "Explore directory →" : "Reveal in Finder"
+              page == .footprint || r.group == "Directory"
+                ? "Explore directory →" : "Reveal in Finder"
             ) { open(r) }
             .buttonStyle(.link)
           }

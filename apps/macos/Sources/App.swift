@@ -90,7 +90,7 @@ struct Shell: View {
           HStack(spacing: 9) {
             Image(systemName: "laptopcomputer").font(.title2)
             VStack(alignment: .leading, spacing: 3) {
-              Text("This Mac").fontWeight(.medium)
+              Text("Saved scan").fontWeight(.medium)
               Text(
                 m.working ? "Scanning…" : m.data.run == 0 ? "No saved scan" : dateText(m.data.run)
               )
@@ -147,7 +147,11 @@ struct Shell: View {
           HStack {
             Button("This Mac") { m.go(.overview) }.buttonStyle(.link).keyboardShortcut("[")
             Image(systemName: "chevron.right").font(.caption2)
-            if let scope = m.storageScope {
+            if let source = m.atlasOrigin {
+              Button(source.scope ?? source.page.rawValue) { m.backToSource() }.buttonStyle(.link)
+              Image(systemName: "chevron.right").font(.caption2)
+              Text(m.page.rawValue)
+            } else if let scope = m.storageScope {
               Button("Storage") { m.go(.files) }.buttonStyle(.link)
               Image(systemName: "chevron.right").font(.caption2)
               Text(scope)

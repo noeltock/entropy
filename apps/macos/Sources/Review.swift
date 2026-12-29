@@ -215,6 +215,9 @@ struct Evidence: View {
             ForEach(Array(row.paths.enumerated()), id: \.offset) { _, path in
               Text(path).font(.callout.monospaced()).foregroundStyle(.secondary).fixedSize(
                 horizontal: false, vertical: true)
+              if path.hasPrefix(home.path + "/"), URL(fileURLWithPath: path).hasDirectoryPath {
+                Button("Explore in Storage atlas") { m.explore(path) }.buttonStyle(.link)
+              }
               Divider()
             }
           }
